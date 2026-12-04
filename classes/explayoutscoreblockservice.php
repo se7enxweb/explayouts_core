@@ -144,8 +144,14 @@ class expLayoutsCoreBlockService
      * The recursive part of copy(), also used to copy a whole layout (draft
      * from published, published from draft, a layout copy). No checks: the
      * caller has placed the copy already.
+     *
+     * $keepUuid: the copies keep the uuid of their source (a draft made from
+     * the published layout, a draft published): the same block across draft
+     * and publish. Any other copy is a block of its own with a new uuid. A
+     * source without a uuid (a row stored before explayouts 1.4.58) gets one
+     * first, so its draft and its publish share it from then on.
      */
-    public function copyTree( expLayoutsBlock $source, $zoneId, $layoutId, $status, $parentId, $placeholder, $position )
+    public function copyTree( expLayoutsBlock $source, $zoneId, $layoutId, $status, $parentId, $placeholder, $position, $keepUuid = false )
     {
         // The children are read before the copy is stored, so a copy placed
         // inside its own source's subtree could never be copied again.
@@ -163,6 +169,12 @@ class expLayoutsCoreBlockService
         $copy->setAttribute( 'parent_id', (int)$parentId );
         $copy->setAttribute( 'placeholder', (int)$parentId > 0 ? (string)$placeholder : '' );
         $copy->setAttribute( 'status', (int)$status );
+        if ( $keepUuid && $source->hasAttribute( 'uuid' ) )
+        {
+            if ( (string)$source->attribute( 'uuid' ) === '' )
+                $source->store( array( 'uuid' ) ); // store() gives it one
+            $copy->setAttribute( 'uuid', (string)$source->attribute( 'uuid' ) );
+        }
         $copy->store();
 
         $this->copyData( $source, $copy );
@@ -173,7 +185,8 @@ class expLayoutsCoreBlockService
             $this->copyTree(
                 $child, $zoneId, $layoutId, $status, $copyId,
                 (string)$child->attribute( 'placeholder' ),
-                (int)$child->attribute( 'position' )
+                (int)$child->attribute( 'position' ),
+                $keepUuid
             );
         }
 
