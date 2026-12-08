@@ -20,6 +20,12 @@ class expLayoutsCoreAuditBranch implements expAuditTaxonomyBranch
             'data.explayouts_core.import' => array( 'label' => 'Layouts import', 'severity' => 'notice', 'channel' => 'system', 'default' => 'on' ),
             // One layout or rule the import wrote, below the import's event: object = the item, after = what was done.
             'data.explayouts_core.import.item' => array( 'label' => 'Layouts import item', 'severity' => 'info', 'channel' => 'system', 'default' => 'on' ),
+            // The layout spec service changed a draft or a rule (expLayoutsCoreSpecService): object = the layout,
+            // after = operation (apply, create, draft, block.*, undo, redo, revert, rule.*), channel (cli, tron, expai,
+            // api), revision; result failed with the error when the change was rolled back (conflict included).
+            'data.explayouts_core.spec.change' => array( 'label' => 'Layout spec change', 'severity' => 'notice', 'channel' => 'system', 'default' => 'on' ),
+            // A spec read or change refused for want of explayouts_ui_api/read or explayouts_ui_api/edit.
+            'data.explayouts_core.spec.denied' => array( 'label' => 'Layout spec access denied', 'severity' => 'warning', 'channel' => 'access', 'default' => 'on' ),
         );
     }
 }
