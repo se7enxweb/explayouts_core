@@ -127,9 +127,21 @@ class expLayoutsCoreZoneService
         if ( !$zone )
             return false;
 
+        self::clearLink( $zone );
+        return $zone;
+    }
+
+    /**
+     * Removes the link of a stored zone, in the database and on the object. eZPersistentObject::store() leaves a
+     * field whose value is null and whose default is null out of the UPDATE, so setting the two link fields to null
+     * and storing kept the link in the database.
+     */
+    public static function clearLink( expLayoutsZone $zone )
+    {
         $zone->setAttribute( 'linked_layout_id', null );
         $zone->setAttribute( 'linked_zone_identifier', null );
         $zone->store();
-        return $zone;
+        if ( (int)$zone->attribute( 'id' ) > 0 )
+            eZDB::instance()->query( 'UPDATE explayouts_zone SET linked_layout_id = NULL, linked_zone_identifier = NULL WHERE id = ' . (int)$zone->attribute( 'id' ) );
     }
 }
