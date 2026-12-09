@@ -63,6 +63,31 @@ class expLayoutsCoreSiteSpecService
             $this->content = new expLayoutsCoreContentService( $serviceOptions );
     }
 
+    /**
+     * Runs $fn as the service's user: every check of the kernel that asks for the current user (canRead() of a node in
+     * the layout checks, the policies of an operation) answers for that user, as the content service does. The
+     * session is not touched, and the user before is back afterwards.
+     */
+    protected function asUser( $fn )
+    {
+        if ( !$this->user )
+            return $fn();
+        $had = array_key_exists( 'eZUserGlobalInstance_', $GLOBALS );
+        $before = $had ? $GLOBALS['eZUserGlobalInstance_'] : null;
+        $GLOBALS['eZUserGlobalInstance_'] = $this->user;
+        try
+        {
+            return $fn();
+        }
+        finally
+        {
+            if ( $had )
+                $GLOBALS['eZUserGlobalInstance_'] = $before;
+            else
+                unset( $GLOBALS['eZUserGlobalInstance_'] );
+        }
+    }
+
     protected static function fail( $code, $message, array $extra = array() )
     {
         return array( 'ok' => false, 'error' => array( 'code' => $code, 'message' => $message ) ) + $extra;
@@ -170,6 +195,11 @@ class expLayoutsCoreSiteSpecService
      */
     public function validate( $spec )
     {
+        return $this->asUser( function () use ( $spec ) { return $this->validateAsUser( $spec ); } );
+    }
+
+    protected function validateAsUser( $spec )
+    {
         if ( !$this->content )
             return self::fail( 'not_installed', 'The content service of explayouts_core (expLayoutsCoreContentService) is missing; update explayouts_core.' );
         $limits = self::limits();
@@ -240,6 +270,11 @@ class expLayoutsCoreSiteSpecService
     }
 
     protected function run( $spec, array $options )
+    {
+        return $this->asUser( function () use ( $spec, $options ) { return $this->runAsUser( $spec, $options ); } );
+    }
+
+    protected function runAsUser( $spec, array $options )
     {
         $dryRun = !empty( $options['dry_run'] );
         $publish = !empty( $options['publish'] );
@@ -809,6 +844,11 @@ class expLayoutsCoreSiteSpecService
      * @return array ok, spec, warnings
      */
     public function export( $what, array $options = array() )
+    {
+        return $this->asUser( function () use ( $what, $options ) { return $this->exportAsUser( $what, $options ); } );
+    }
+
+    protected function exportAsUser( $what, array $options )
     {
         if ( !$this->content )
             return self::fail( 'not_installed', 'The content service of explayouts_core (expLayoutsCoreContentService) is missing; update explayouts_core.' );
