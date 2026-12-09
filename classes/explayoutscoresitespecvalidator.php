@@ -19,6 +19,9 @@
  * $context:
  *   node_exists, object_exists  callable( int ) => bool for ids written as numbers (default: not checked)
  *   layout_exists               callable( string identifier ) => bool, for rules of layouts the spec does not hold
+ *   existing_item               callable( string remote id ) => array( node_id (null when not published), object_id ) of
+ *                               content the site holds already, or null. Required fields are required of new items
+ *                               only, and a reference to an existing item is checked with its real ids.
  *   layout_validate             callable( array layout spec ) => result of expLayoutsCoreSpecValidator::validate();
  *                               the service checks an existing layout against what it holds. Default: as a new layout.
  *
@@ -67,7 +70,7 @@ class expLayoutsCoreSiteSpecValidator
     {
         $this->catalog = $catalog + array( 'classes' => array(), 'denied_classes' => array( 'user', 'user_group' ), 'layouts' => array() );
         $this->limits = ( isset( $catalog['limits'] ) && is_array( $catalog['limits'] ) ? $catalog['limits'] : array() ) + self::$defaultLimits;
-        $this->context = $context + array( 'node_exists' => null, 'object_exists' => null, 'layout_exists' => null, 'layout_validate' => null );
+        $this->context = $context + array( 'node_exists' => null, 'object_exists' => null, 'layout_exists' => null, 'layout_validate' => null, 'existing_item' => null );
     }
 
     public static function validate( $spec, array $catalog, array $context = array() )
@@ -342,10 +345,11 @@ class expLayoutsCoreSiteSpecValidator
 
             $fields = isset( $item['fields'] ) ? $item['fields'] : array();
             $normalised = array();
+            $existing = $this->existing( $item['id'] );
             if ( !self::isMap( $fields ) )
                 $this->error( 'invalid_type', $itemPath . '/fields', '"fields" is an object: field identifier => value.' );
             elseif ( $definition && !in_array( $class, (array)$this->catalog['denied_classes'], true ) )
-                $normalised = $this->checkFields( $fields, $definition, $itemPath . '/fields' );
+                $normalised = $this->checkFields( $fields, $definition, $itemPath . '/fields', $existing === null );
 
             $this->items[] = array(
                 'id' => $item['id'],
@@ -371,7 +375,7 @@ class expLayoutsCoreSiteSpecValidator
         }
     }
 
-    protected function checkFields( array $fields, array $class, $path )
+    protected function checkFields( array $fields, array $class, $path, $creating = true )
     {
         $out = array();
         foreach ( $fields as $identifier => $value )
@@ -389,12 +393,12 @@ class expLayoutsCoreSiteSpecValidator
                 $this->error( 'unsupported_datatype', $fieldPath, 'The field "' . $identifier . '" is of the type ' . $field['datatype'] . ', which a site spec does not set (it takes: ' . implode( ', ', self::$datatypes ) . ').' );
                 continue;
             }
-            $normalised = $this->checkValue( $field, $value, $fieldPath, $identifier );
+            $normalised = $this->checkValue( $field + array( 'required' => false ), $value, $fieldPath, $identifier, $creating );
             if ( $normalised !== null )
                 $out[$identifier] = $normalised;
         }
         foreach ( $class['fields'] as $identifier => $field )
-            if ( !empty( $field['required'] ) && !array_key_exists( $identifier, $fields ) && in_array( $field['datatype'], self::$datatypes, true ) )
+            if ( $creating && !empty( $field['required'] ) && !array_key_exists( $identifier, $fields ) && in_array( $field['datatype'], self::$datatypes, true ) )
                 $this->error( 'required_field_missing', $path, 'The field "' . $identifier . '" of "' . $class['identifier'] . '" is required.' );
         ksort( $out );
         return $out;
@@ -403,11 +407,15 @@ class expLayoutsCoreSiteSpecValidator
     /**
      * A field value as the text the datatype's fromString() takes (ezxmltext: the cleaned HTML), null on an error.
      */
-    protected function checkValue( array $field, $value, $path, $identifier )
+    protected function checkValue( array $field, $value, $path, $identifier, $creating = true )
     {
         $label = 'The field "' . $identifier . '"';
         $maxBytes = (int)$this->limits['max_field_bytes'];
-        $required = !empty( $field['required'] );
+        // content the site holds already may keep a required field empty (the field of an information collector)
+        $required = !empty( $field['required'] ) && $creating;
+        // no value: the stored form of an empty number, date or link
+        if ( $value === '' && in_array( $field['datatype'], array( 'ezinteger', 'ezfloat', 'ezdate', 'ezdatetime', 'ezurl', 'ezemail', 'ezkeyword', 'ezselection', 'ezxmltext' ), true ) )
+            return '';
         if ( is_string( $value ) && strlen( $value ) > $maxBytes )
         {
             $this->error( 'value_too_long', $path, $label . ' is at most ' . $maxBytes . ' bytes.' );
@@ -582,7 +590,29 @@ class expLayoutsCoreSiteSpecValidator
     {
         if ( !isset( $this->itemIndex[$item] ) )
             return null;
+        $existing = $this->existing( $item );
+        $id = $existing ? ( $kind === 'object' ? $existing['object_id'] : $existing['node_id'] ) : null;
+        if ( $id )
+            return (int)$id;
         return ( $kind === 'object' ? self::PLACEHOLDER_OBJECT : self::PLACEHOLDER_NODE ) + $this->itemIndex[$item]['index'];
+    }
+
+    /** @var array item id => existing_item answer */
+    protected $existingMemo = array();
+
+    /**
+     * What the site holds of an item already (existing_item of the context), or null.
+     */
+    protected function existing( $item )
+    {
+        if ( !isset( $this->itemIndex[$item] ) || !is_callable( $this->context['existing_item'] ) )
+            return null;
+        if ( !array_key_exists( $item, $this->existingMemo ) )
+        {
+            $answer = call_user_func( $this->context['existing_item'], $this->itemIndex[$item]['remote_id'] );
+            $this->existingMemo[$item] = is_array( $answer ) ? $answer + array( 'node_id' => null, 'object_id' => null ) : null;
+        }
+        return $this->existingMemo[$item];
     }
 
     protected function existsCallable( $kind )

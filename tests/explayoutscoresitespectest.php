@@ -91,7 +91,7 @@ if ( !function_exists( 'siteCheck' ) )
             ) ),
             'layouts' => array(
                 array(
-                    'layout' => array( 'identifier' => 'garden_home', 'name' => 'Garden home', 'type' => '1_column' ),
+                    'layout' => array( 'identifier' => 'garden_home', 'name' => 'Garden home', 'type' => 'layout_1' ),
                     'zones' => array( 'main' => array( 'blocks' => array(
                         array( 'type' => 'title', 'parameters' => array( 'title' => 'Welcome to the garden' ) ),
                         array( 'type' => 'rich_text', 'parameters' => array( 'content' => '<p>Come by on a Saturday.</p>' ) ),
