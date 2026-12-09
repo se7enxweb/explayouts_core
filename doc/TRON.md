@@ -14,6 +14,8 @@ An agent signs in to tron with a token of a real user and works as that user:
 |---|---|
 | `layouts_list`, `layouts_get`, `layouts_types`, `layouts_blocks`, `layouts_schema`, `layouts_validate`, `layouts_history` | `explayouts_ui_api/read` |
 | `layouts_plan`, `layouts_apply`, `layouts_publish`, `layouts_rule_set`, `layouts_undo` | `explayouts_ui_api/edit` |
+| `layouts_content_classes`, `layouts_content_get` | `content/read` (limitations allowed; the object check decides) |
+| `layouts_content_put`, `layouts_content_publish` | `content/edit` (limitations allowed); the content service checks content/create in the parent and content/edit of the object for the user |
 
 The same functions the layout editor asks for, checked twice: by tron before the call (`tools/list` shows only what
 the user may call) and by the service. Content a spec refers to (a node in a collection, a browse parameter) must be
@@ -36,6 +38,10 @@ readable by that user. Publishing through tron also needs the channel `tron` in 
 | `layouts_publish` | publishes the reviewed draft | the published layout |
 | `layouts_rule_set` | creates a rule or changes a disabled one; always disabled | a disabled rule |
 | `layouts_undo` | undoes the latest draft change, or redoes the latest undo (`action`) | the draft |
+| `layouts_content_classes` | the fields of content classes as `layouts_content_put` takes them | |
+| `layouts_content_get` | one object by remote id, object id or node id, in `layouts_content_put`'s form | |
+| `layouts_content_put` | creates content as a draft under a parent, or changes it as a draft, by remote id ([CONTENT_SERVICE.md](CONTENT_SERVICE.md)) | a content draft |
+| `layouts_content_publish` | publishes the user's draft through the publish operation (an approval workflow holds it) | the published content |
 
 ## Safe by default
 

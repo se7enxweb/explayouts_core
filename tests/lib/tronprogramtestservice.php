@@ -180,3 +180,83 @@ class TronProgramTestService
         return self::fail( 'nothing_to_undo', 'There is nothing to redo.' );
     }
 }
+
+/**
+ * A stand-in for expLayoutsCoreContentService in the tron program test: objects by remote id in memory, a draft and a
+ * published version each, answering like the service.
+ */
+class TronProgramTestContentService
+{
+    public $objects = array();
+    public $calls = array();
+
+    private static function fail( string $code, string $message ): array
+    {
+        return array( 'ok' => false, 'error' => array( 'code' => $code, 'message' => $message ),
+                      'errors' => array( array( 'code' => $code, 'path' => '', 'message' => $message ) ) );
+    }
+
+    public function classCatalog( array $ids )
+    {
+        $this->calls[] = 'classCatalog';
+        return array( 'ok' => true, 'classes' => array( 'folder' => array( 'identifier' => 'folder', 'fields' => array( 'name' => array( 'datatype' => 'ezstring' ) ) ) ),
+                      'unknown' => array_values( array_diff( $ids, array( 'folder' ) ) ) );
+    }
+
+    public function read( $ref, array $options = array() )
+    {
+        $this->calls[] = 'read';
+        $id = is_array( $ref ) && isset( $ref['remote_id'] ) ? $ref['remote_id'] : null;
+        if ( $id === null || !isset( $this->objects[$id] ) )
+            return self::fail( 'not_found', 'There is no such content.' );
+        $o = $this->objects[$id];
+        $fields = ( $options['version'] ?? 'current' ) === 'published' || $o['draft'] === null ? $o['published'] : $o['draft'];
+        if ( $fields === null )
+            return self::fail( 'not_found', 'The content is not published.' );
+        return array( 'ok' => true, 'remote_id' => $id, 'class' => 'folder', 'fields' => $fields );
+    }
+
+    public function put( array $item, array $options = array() )
+    {
+        $this->calls[] = 'put';
+        $id = $item['remote_id'] ?? '';
+        if ( isset( $item['fields']['name'] ) && strpos( (string)$item['fields']['name'], '<' ) !== false )
+            return self::fail( 'markup_not_allowed', 'Plain text: no markup.' );
+        $o = $this->objects[$id] ?? array( 'draft' => null, 'published' => null, 'version' => 0 );
+        $stored = $o['draft'] ?? $o['published'] ?? array();
+        $diff = array();
+        foreach ( $item['fields'] as $k => $v )
+            if ( ( $stored[$k] ?? null ) !== $v )
+                $diff[] = array( 'field' => $k, 'from' => $stored[$k] ?? null, 'to' => $v );
+        $action = !isset( $this->objects[$id] ) ? 'created' : ( $diff ? 'updated' : 'unchanged' );
+        $answer = array( 'ok' => true, 'action' => $action, 'remote_id' => $id, 'object_id' => isset( $this->objects[$id] ) ? 1 : null,
+                         'version' => $o['version'] ?: null, 'diff' => $diff, 'status' => 'draft' );
+        if ( !empty( $options['dry_run'] ) )
+            return $answer + array( 'dry_run' => true );
+        if ( $action !== 'unchanged' )
+        {
+            if ( $o['draft'] === null )
+                $o['version']++;
+            $o['draft'] = array_merge( $stored, $item['fields'] );
+            $this->objects[$id] = $o;
+        }
+        return array( 'object_id' => 1, 'version' => $o['version'] ) + $answer;
+    }
+
+    public function publish( $ref, array $options = array() )
+    {
+        $this->calls[] = 'publish';
+        $id = is_array( $ref ) && isset( $ref['remote_id'] ) ? $ref['remote_id'] : null;
+        if ( $id === null || !isset( $this->objects[$id] ) )
+            return self::fail( 'not_found', 'There is no such content.' );
+        $o = $this->objects[$id];
+        if ( $o['draft'] === null )
+            return array( 'ok' => true, 'unchanged' => true, 'remote_id' => $id, 'object_id' => 1, 'version' => $o['version'], 'status' => 'published' );
+        if ( !empty( $options['dry_run'] ) )
+            return array( 'ok' => true, 'dry_run' => true, 'remote_id' => $id, 'object_id' => 1, 'version' => $o['version'], 'effects' => array( 'goes live' ) );
+        $o['published'] = $o['draft'];
+        $o['draft'] = null;
+        $this->objects[$id] = $o;
+        return array( 'ok' => true, 'remote_id' => $id, 'object_id' => 1, 'version' => $o['version'], 'node_id' => 60, 'status' => 'published' );
+    }
+}

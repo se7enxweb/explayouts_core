@@ -10,6 +10,8 @@
  *   read   layouts_list, layouts_get, layouts_types, layouts_blocks, layouts_schema, layouts_validate, layouts_history
  *   plan   layouts_plan (a dry run of layouts_apply; needs edit, writes nothing)
  *   write  layouts_apply, layouts_publish, layouts_rule_set, layouts_undo
+ *   content layouts_content_classes, layouts_content_get (read), layouts_content_put, layouts_content_publish (write):
+ *          the content the layouts show, through expLayoutsCoreContentService (drafts first, explicit publish)
  *
  * The write tools are dry runs unless the call says "dry_run": false; then they write the draft only (layouts_apply,
  * layouts_undo), a disabled rule (layouts_rule_set: tron never enables a rule or changes an enabled one), or publish
@@ -42,6 +44,7 @@ final class expLayoutsCoreTronProgram implements tronProgram
         {
             foreach ( array( 'layouts_list', 'layouts_get', 'layouts_apply', 'layouts_publish' ) as $name )
                 $registry->unavailable( $name, 'needs explayouts_core with the layout spec service (1.0.16 or later) and the Exponential kernel' );
+            $this->contentTools( $registry, $env );
             return;
         }
 
@@ -220,6 +223,117 @@ final class expLayoutsCoreTronProgram implements tronProgram
                           'state' => array( 'entry' => $p['entry']['id'], 'revision' => $p['entry']['revision'] ),
                           'effects' => self::isDryRun( $a ) ? array( 'none: this call is a dry run' ) : array( 'the draft gets back what it held before history entry ' . $p['entry']['id'] ) );
         } );
+
+        $this->contentTools( $registry, $env );
+    }
+
+    /**
+     * The content tools, over expLayoutsCoreContentService ("layouts.content": a callable int $userId => service).
+     */
+    private function contentTools( tronRegistry $registry, tronEnvironment $env ): void
+    {
+        $factory = $env->has( 'layouts.content' ) ? $env->get( 'layouts.content' ) : null;
+        if ( $factory === null && class_exists( 'expLayoutsCoreContentService' ) && class_exists( 'eZUser' ) )
+            $factory = array( __CLASS__, 'kernelContentService' );
+        if ( !is_callable( $factory ) )
+        {
+            foreach ( array( 'layouts_content_put', 'layouts_content_publish' ) as $name )
+                $registry->unavailable( $name, 'needs explayouts_core with the content service and the Exponential kernel' );
+            return;
+        }
+        $dryRun = array( 'type' => 'boolean', 'default' => true, 'description' => 'true (the default): answer what would change and write nothing. false: write it.' );
+        $ref = array(
+            'node_id' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 2147483647 ),
+            'object_id' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 2147483647 ),
+            'remote_id' => array( 'type' => 'string', 'pattern' => '^[A-Za-z0-9_.:\\-]{1,100}$' ),
+        );
+        $refOf = function ( array $a ) {
+            if ( isset( $a['remote_id'] ) )
+                return array( 'remote_id' => (string)$a['remote_id'] );
+            if ( isset( $a['object_id'] ) )
+                return array( 'object_id' => (int)$a['object_id'] );
+            if ( isset( $a['node_id'] ) )
+                return (int)$a['node_id'];
+            throw new tronToolError( 'Name the content: remote_id, object_id or node_id.' );
+        };
+
+        $this->tool( $registry, $factory, array(
+            'name' => 'layouts_content_classes', 'title' => 'Content classes and their fields',
+            'description' => 'The fields of content classes as layouts_content_put takes them: datatype, required, length, selection options, and whether the field can be written (supported).',
+            'inputSchema' => array( 'type' => 'object', 'additionalProperties' => false, 'required' => array( 'classes' ), 'properties' => array(
+                'classes' => array( 'type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'items' => array( 'type' => 'string', 'pattern' => '^[A-Za-z0-9_]{1,100}$' ) ),
+            ) ),
+            'policy' => array( 'content', 'read' ), 'limitedOk' => true,
+        ), function ( $service, array $a ) {
+            return $service->classCatalog( $a['classes'] );
+        } );
+
+        $this->tool( $registry, $factory, array(
+            'name' => 'layouts_content_get', 'title' => 'Read content as layouts_content_put takes it',
+            'description' => 'One content object: class, remote id, parent, version and fields as text (rich text as HTML), in the form layouts_content_put takes. By remote_id, object_id or node_id; version: current (your open draft when there is one, else published), draft or published. Content you may not read answers like missing content.',
+            'inputSchema' => array( 'type' => 'object', 'additionalProperties' => false, 'properties' => $ref + array(
+                'version' => array( 'type' => 'string', 'enum' => array( 'current', 'draft', 'published' ), 'default' => 'current' ),
+            ) ),
+            'policy' => array( 'content', 'read' ), 'limitedOk' => true,
+        ), function ( $service, array $a ) use ( $refOf ) {
+            return $service->read( $refOf( $a ), array( 'version' => isset( $a['version'] ) ? $a['version'] : 'current' ) );
+        } );
+
+        $this->tool( $registry, $factory, array(
+            'name' => 'layouts_content_put', 'title' => 'Create or change content as a draft',
+            'description' => 'Creates a content object as a DRAFT under a parent, or changes an object as a new draft (your open draft is changed in place), addressed by its remote_id. Nothing goes live until layouts_content_publish. item: { "remote_id": "spring:about", "class": "folder", "parent_node_id": 2 (or "parent_remote_id" of published content), "fields": { "name": "About us" }, "language"? }. Rich text fields take HTML (paragraphs, headings, lists, links, emphasis, tables). A dry run by default; values the object holds already change nothing.',
+            'inputSchema' => array( 'type' => 'object', 'additionalProperties' => false, 'required' => array( 'item' ), 'properties' => array(
+                'item' => array( 'type' => 'object' ), 'dry_run' => $dryRun,
+            ) ),
+            'policy' => array( 'content', 'edit' ), 'limitedOk' => true, 'write' => true, 'destructive' => false, 'idempotent' => true,
+        ), function ( $service, array $a ) {
+            return $service->put( $a['item'], array( 'dry_run' => self::isDryRun( $a ) ) );
+        }, function ( $service, array $a ) {
+            $r = self::call( $service->put( $a['item'], array( 'dry_run' => true ) ) );
+            $changes = array();
+            foreach ( $r['diff'] as $c )
+                $changes[] = array( 'kind' => 'field', 'target' => 'content ' . $r['remote_id'], 'field' => $c['field'], 'from' => $c['from'], 'to' => $c['to'] );
+            return array( 'changes' => $changes,
+                          'state' => array( 'action' => $r['action'], 'object_id' => $r['object_id'], 'version' => $r['version'] ),
+                          'effects' => self::isDryRun( $a ) ? array( 'none: this call is a dry run (dry_run is true); nothing is written' )
+                              : array( $r['action'] === 'unchanged' ? 'nothing: the content holds these values' : 'a draft of "' . $r['remote_id'] . '" is ' . ( $r['action'] === 'created' ? 'created' : 'written' ) . '; nothing goes live until it is published' ) );
+        } );
+
+        $this->tool( $registry, $factory, array(
+            'name' => 'layouts_content_publish', 'title' => 'Publish a content draft',
+            'description' => 'Publishes your draft of a content object through the normal publish operation: it goes live, or waits for approval when an approval workflow holds it (status pending). By remote_id, object_id; version: the draft (default: your newest). A dry run by default.',
+            'inputSchema' => array( 'type' => 'object', 'additionalProperties' => false, 'properties' => array(
+                'remote_id' => $ref['remote_id'], 'object_id' => $ref['object_id'],
+                'version' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 100000 ), 'dry_run' => $dryRun,
+            ) ),
+            'policy' => array( 'content', 'edit' ), 'limitedOk' => true, 'write' => true, 'destructive' => true, 'idempotent' => true,
+        ), function ( $service, array $a ) use ( $refOf ) {
+            $options = array( 'dry_run' => self::isDryRun( $a ) );
+            if ( isset( $a['version'] ) )
+                $options['version'] = (int)$a['version'];
+            return $service->publish( $refOf( $a ), $options );
+        }, function ( $service, array $a ) use ( $refOf ) {
+            $options = array( 'dry_run' => true );
+            if ( isset( $a['version'] ) )
+                $options['version'] = (int)$a['version'];
+            $r = self::call( $service->publish( $refOf( $a ), $options ) );
+            return array( 'changes' => empty( $r['unchanged'] ) ? array( array( 'kind' => 'publish', 'target' => 'content ' . $r['remote_id'], 'field' => 'version', 'from' => null, 'to' => $r['version'] ) ) : array(),
+                          'state' => array( 'object_id' => $r['object_id'], 'version' => $r['version'] ),
+                          'effects' => self::isDryRun( $a ) ? array( 'none: this call is a dry run' ) : ( isset( $r['effects'] ) ? $r['effects'] : array() ) );
+        } );
+    }
+
+    /**
+     * The content service of the kernel for a user.
+     *
+     * @return expLayoutsCoreContentService|null
+     */
+    public static function kernelContentService( int $userId )
+    {
+        $user = eZUser::fetch( $userId );
+        if ( !$user instanceof eZUser || !$user->isEnabled() )
+            return null;
+        return new expLayoutsCoreContentService( array( 'user' => $user, 'channel' => 'tron' ) );
     }
 
     /**

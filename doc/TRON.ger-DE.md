@@ -14,6 +14,8 @@ Ein Agent meldet sich bei tron mit dem Token eines echten Benutzers an und arbei
 |---|---|
 | `layouts_list`, `layouts_get`, `layouts_types`, `layouts_blocks`, `layouts_schema`, `layouts_validate`, `layouts_history` | `explayouts_ui_api/read` |
 | `layouts_plan`, `layouts_apply`, `layouts_publish`, `layouts_rule_set`, `layouts_undo` | `explayouts_ui_api/edit` |
+| `layouts_content_classes`, `layouts_content_get` | `content/read` (Einschränkungen erlaubt; die Objektprüfung entscheidet) |
+| `layouts_content_put`, `layouts_content_publish` | `content/edit` (Einschränkungen erlaubt); der Inhaltsdienst prüft content/create im Elternknoten und content/edit des Objekts |
 
 Dieselben Funktionen, die der Layout-Editor verlangt, zweimal geprüft: von tron vor dem Aufruf (`tools/list` zeigt
 nur, was der Benutzer aufrufen darf) und vom Dienst. Inhalte, auf die eine Spec verweist, muss der Benutzer lesen
@@ -36,6 +38,10 @@ dürfen. Veröffentlichen über tron braucht außerdem den Kanal `tron` in `[Spe
 | `layouts_publish` | veröffentlicht den geprüften Entwurf | das veröffentlichte Layout |
 | `layouts_rule_set` | legt eine Regel an oder ändert eine abgeschaltete; immer abgeschaltet | eine abgeschaltete Regel |
 | `layouts_undo` | macht die letzte Entwurfsänderung rückgängig oder wiederholt (`action`) | den Entwurf |
+| `layouts_content_classes` | die Felder von Inhaltsklassen in der Form, die `layouts_content_put` nimmt | |
+| `layouts_content_get` | ein Objekt über Remote-ID, Objekt-ID oder Knoten-ID | |
+| `layouts_content_put` | legt Inhalte als Entwurf an oder ändert sie als Entwurf, über die Remote-ID ([CONTENT_SERVICE.ger-DE.md](CONTENT_SERVICE.ger-DE.md)) | einen Inhaltsentwurf |
+| `layouts_content_publish` | veröffentlicht den eigenen Entwurf über die Publish-Operation (ein Freigabe-Workflow hält ihn an) | den veröffentlichten Inhalt |
 
 ## Sicher von vornherein
 

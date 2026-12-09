@@ -20,6 +20,8 @@ class TronProgramTest extends TestCase
     private $f;
     /** @var TronProgramTestService */
     private $service;
+    /** @var TronProgramTestContentService */
+    private $content;
 
     public static function tronDir(): ?string
     {
@@ -43,9 +45,12 @@ class TronProgramTest extends TestCase
 
         $this->service = new TronProgramTestService();
         $service = $this->service;
+        $this->content = new TronProgramTestContentService();
+        $content = $this->content;
         $users = array( self::READER => array( 'login' => 'reader' ), self::EDITOR => array( 'login' => 'editor' ), self::NOBODY => array( 'login' => 'nobody' ) );
         $access = new tronRoleAccessChecker(
-            array( 'reader' => array( 'tron/use', 'explayouts_ui_api/read' ), 'editor' => array( 'tron/use', 'explayouts_ui_api/read', 'explayouts_ui_api/edit' ),
+            array( 'reader' => array( 'tron/use', 'explayouts_ui_api/read', 'content/read' ),
+                   'editor' => array( 'tron/use', 'explayouts_ui_api/read', 'explayouts_ui_api/edit', 'content/read', 'content/edit' ),
                    'nobody' => array( 'tron/use' ) ),
             array( self::READER => array( 'reader' ), self::EDITOR => array( 'editor' ), self::NOBODY => array( 'nobody' ) ) );
         $this->f = TronFixture::build( array(
@@ -56,6 +61,10 @@ class TronProgramTest extends TestCase
                 return function ( int $userId ) use ( $service ) {
                     $service->userIds[] = $userId;
                     return $service;
+                };
+            }, 'layouts.content' => function () use ( $content ) {
+                return function ( int $userId ) use ( $content ) {
+                    return $content;
                 };
             } ),
             'katalyst' => false,
@@ -126,9 +135,9 @@ class TronProgramTest extends TestCase
 
     public function testToolsFollowThePolicies(): void
     {
-        $reads = array( 'layouts_blocks', 'layouts_get', 'layouts_history', 'layouts_list', 'layouts_schema', 'layouts_types', 'layouts_validate' );
+        $reads = array( 'layouts_blocks', 'layouts_content_classes', 'layouts_content_get', 'layouts_get', 'layouts_history', 'layouts_list', 'layouts_schema', 'layouts_types', 'layouts_validate' );
         $this->assertSame( $reads, array_keys( $this->tools( self::READER ) ) );
-        $all = array_merge( $reads, array( 'layouts_apply', 'layouts_plan', 'layouts_publish', 'layouts_rule_set', 'layouts_undo' ) );
+        $all = array_merge( $reads, array( 'layouts_apply', 'layouts_content_publish', 'layouts_content_put', 'layouts_plan', 'layouts_publish', 'layouts_rule_set', 'layouts_undo' ) );
         sort( $all );
         $editor = $this->tools( self::EDITOR );
         $this->assertSame( $all, array_keys( $editor ) );
@@ -258,5 +267,48 @@ class TronProgramTest extends TestCase
         $this->body( $this->call( self::READER, 'layouts_types' ) );
         $this->body( $this->call( self::READER, 'layouts_schema' ) );
         $this->body( $this->call( self::READER, 'layouts_validate', array( 'spec' => json_encode( self::spec( 'x' ) ) ) ) );
+    }
+
+    public function testContentIsADraftFirstAndPublishedExplicitly(): void
+    {
+        $item = array( 'remote_id' => 'spring:about', 'class' => 'folder', 'parent_node_id' => 2, 'fields' => array( 'name' => 'About' ) );
+        $this->refused( $this->call( self::READER, 'layouts_content_put', array( 'item' => $item, 'dry_run' => false ) ) );
+        $this->assertSame( array(), $this->content->calls );
+
+        $r = $this->body( $this->call( self::EDITOR, 'layouts_content_put', array( 'item' => $item ) ) );
+        $this->assertTrue( $r['dry_run'] );
+        $this->assertSame( array(), $this->content->objects );
+
+        $r = $this->body( $this->call( self::EDITOR, 'layouts_content_put', array( 'item' => $item, 'dry_run' => false ) ) );
+        $this->assertSame( 'created', $r['action'] );
+        $this->assertNull( $this->content->objects['spring:about']['published'] );
+        $r = $this->body( $this->call( self::EDITOR, 'layouts_content_put', array( 'item' => $item, 'dry_run' => false ) ) );
+        $this->assertSame( 'unchanged', $r['action'] );
+
+        $this->assertStringContainsString( 'not_found', $this->refused( $this->call( self::READER, 'layouts_content_get', array( 'remote_id' => 'spring:about', 'version' => 'published' ) ) ) );
+        $r = $this->body( $this->call( self::EDITOR, 'layouts_content_publish', array( 'remote_id' => 'spring:about' ) ) );
+        $this->assertTrue( $r['dry_run'] );
+        $this->assertNull( $this->content->objects['spring:about']['published'] );
+        $r = $this->body( $this->call( self::EDITOR, 'layouts_content_publish', array( 'remote_id' => 'spring:about', 'dry_run' => false ) ) );
+        $this->assertSame( 'published', $r['status'] );
+        $r = $this->body( $this->call( self::READER, 'layouts_content_get', array( 'remote_id' => 'spring:about', 'version' => 'published' ) ) );
+        $this->assertSame( 'About', $r['fields']['name'] );
+
+        $bad = $item;
+        $bad['fields']['name'] = '<b>x</b>';
+        $this->assertStringContainsString( 'markup_not_allowed', $this->refused( $this->call( self::EDITOR, 'layouts_content_put', array( 'item' => $bad, 'dry_run' => false ) ) ) );
+        $this->refused( $this->call( self::EDITOR, 'layouts_content_get', array() ) );
+        $r = $this->body( $this->call( self::READER, 'layouts_content_classes', array( 'classes' => array( 'folder', 'nope' ) ) ) );
+        $this->assertSame( array( 'nope' ), $r['unknown'] );
+    }
+
+    public function testContentPlanThenApply(): void
+    {
+        $args = array( 'item' => array( 'remote_id' => 'spring:x', 'class' => 'folder', 'parent_node_id' => 2, 'fields' => array( 'name' => 'X' ) ), 'dry_run' => false );
+        $plan = $this->body( $this->call( self::EDITOR, 'tron_plan', array( 'tool' => 'layouts_content_put', 'arguments' => $args ) ) );
+        $this->assertSame( 'name', $plan['changes'][0]['field'] );
+        $this->assertSame( array(), $this->content->objects );
+        $this->body( $this->call( self::EDITOR, 'tron_apply', array( 'plan_id' => $plan['plan_id'], 'tool' => 'layouts_content_put', 'arguments' => $args ) ) );
+        $this->assertSame( 'X', $this->content->objects['spring:x']['draft']['name'] );
     }
 }
