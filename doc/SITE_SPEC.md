@@ -43,11 +43,11 @@ Every command takes `--json` for an answer a script can read. Exit codes: `0` do
     },
     "layouts": [
         {
-            "layout": { "identifier": "garden_home", "name": "Garden home", "type": "1_column" },
+            "layout": { "identifier": "garden_home", "name": "Garden home", "type": "layout_1" },
             "zones": { "main": { "blocks": [
                 { "type": "title", "parameters": { "title": "Welcome" } },
                 { "type": "list", "collection": { "type": "dynamic", "limit": 6,
-                  "query": { "type": "children", "parameters": { "parent_location_id": "@news" } } } }
+                  "query": { "type": "exponential_content_search", "parameters": { "parent_location_id": "@news" } } } }
             ] } }
         }
     ],

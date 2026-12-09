@@ -25,8 +25,7 @@
                                 "fields": {
                                     "title": "The beds open on 1 April",
                                     "intro": "<p>Ten new beds, three workshops and a <strong>plant swap</strong>.</p>",
-                                    "body": "<h2>Workshops</h2><ul><li>Seeds and seedlings</li><li>Composting</li><li>Watering without waste</li></ul><p>Sign up at the <a href=\"/garden/about\">garden shed</a>.</p>",
-                                    "tags": [ "spring", "workshops" ]
+                                    "body": "<h2>Workshops</h2><ul><li>Seeds and seedlings</li><li>Composting</li><li>Watering without waste</li></ul><p>Sign up at the <a href=\"/garden/about\">garden shed</a>.</p>"
                                 }
                             },
                             {
@@ -34,8 +33,7 @@
                                 "class": "article",
                                 "fields": {
                                     "title": "Plant swap on the first Saturday",
-                                    "intro": "<p>Bring a cutting, take a cutting.</p>",
-                                    "tags": [ "swap" ]
+                                    "intro": "<p>Bring a cutting, take a cutting.</p>"
                                 }
                             }
                         ]
@@ -54,7 +52,7 @@
     },
     "layouts": [
         {
-            "layout": { "identifier": "community_garden_home", "name": "Community garden: home", "type": "1_column" },
+            "layout": { "identifier": "community_garden_home", "name": "Community garden: home", "type": "layout_1" },
             "zones": {
                 "main": {
                     "blocks": [
@@ -66,7 +64,7 @@
                             "collection": {
                                 "type": "dynamic",
                                 "limit": 6,
-                                "query": { "type": "children", "parameters": { "parent_location_id": "@news" } }
+                                "query": { "type": "exponential_content_search", "parameters": { "parent_location_id": "@news" } }
                             }
                         }
                     ]

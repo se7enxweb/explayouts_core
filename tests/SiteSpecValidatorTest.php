@@ -280,4 +280,37 @@ class SiteSpecValidatorTest extends TestCase
         $this->assertSame( expLayoutsCoreSiteSpecValidator::ruleKey( $a ), expLayoutsCoreSiteSpecValidator::ruleKey( $b ) );
     }
 
+
+    public function testExistingContent(): void
+    {
+        // content the site holds: required fields may be left out, references use the real ids
+        $existing = function ( $remoteId ) {
+            if ( $remoteId === 'site-spec-garden-spring' )
+                return array( 'node_id' => 42, 'object_id' => 7 );
+            if ( $remoteId === 'site-spec-garden-news' )
+                return array( 'node_id' => null, 'object_id' => 8 );
+            return null;
+        };
+        $spec = SiteSpecCatalogFixture::spec();
+        $spec['content']['items'][1]['children'][0]['fields'] = array( 'summary' => 'Only this' );
+        $seen = array();
+        $result = self::validate( $spec, array( 'existing_item' => $existing, 'layout_validate' => function ( $layout ) use ( &$seen ) {
+            $seen = $layout['zones']['main']['blocks'][2]['collection']['items'];
+            return array( 'ok' => true, 'errors' => array(), 'warnings' => array(), 'spec' => $layout );
+        } ) );
+        $this->assertTrue( $result['ok'], json_encode( $result['errors'] ) );
+        $this->assertSame( array( array( 'node' => 42 ), array( 'object' => 7 ), array( 'node' => 42 ) ), $seen );
+        // a new item still needs its required fields
+        $spec['content']['items'][1]['children'][0]['remote_id'] = 'something-new';
+        $this->assertSame( array( 'required_field_missing' ), self::codes( self::validate( $spec, array( 'existing_item' => $existing ) ) ) );
+    }
+
+    public function testEmptyValuesAreNoValue(): void
+    {
+        $fields = array( 'title' => 'T', 'rating' => '', 'price' => '', 'publish_date' => '', 'starts' => '', 'website' => '', 'contact' => '', 'tags' => '', 'colour' => '', 'body' => '' );
+        $result = self::validate( self::withItem( array( 'id' => 'x', 'class' => 'article', 'fields' => $fields ) ) );
+        $this->assertTrue( $result['ok'], json_encode( $result['errors'] ) );
+        $this->assertSame( '', $result['site']['items'][3]['fields']['publish_date'] );
+    }
+
 }

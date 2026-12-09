@@ -178,7 +178,15 @@ class expLayoutsCoreSiteSpecService
             return self::fail( 'invalid_spec', $error, array( 'errors' => array( array( 'code' => 'invalid_json', 'path' => '', 'message' => $error ) ) ) );
         $catalog = $this->catalog( self::classIdentifiers( $decoded ) );
         $layouts = $this->layouts;
+        $content = $this->content;
         $context = array(
+            'existing_item' => function ( $remoteId ) use ( $content ) {
+                $answer = $content->read( array( 'remote_id' => $remoteId ) );
+                if ( empty( $answer['ok'] ) )
+                    return null;
+                return array( 'node_id' => !empty( $answer['node_id'] ) && !empty( $answer['published'] ) ? (int)$answer['node_id'] : null,
+                              'object_id' => (int)$answer['object_id'] );
+            },
             'node_exists' => function ( $id ) { return $this->nodeReadable( $id ); },
             'object_exists' => function ( $id ) { return $this->objectReadable( $id ); },
             'layout_exists' => function ( $identifier ) use ( $layouts ) { $answer = $layouts->getLayout( $identifier ); return !empty( $answer['ok'] ); },
@@ -352,6 +360,13 @@ class expLayoutsCoreSiteSpecService
                 }
                 continue;
             }
+            // a draft that this run publishes is a step of its own ("publish"), though no field changes
+            $hadDraft = false;
+            if ( $state->publish && !$state->dry_run )
+            {
+                $before = $this->content->read( array( 'remote_id' => $item['remote_id'] ), array( 'version' => 'draft' ) );
+                $hadDraft = !empty( $before['ok'] );
+            }
             $answer = $this->content->put( array(
                 'parent_node_id' => (int)$parent['node_id'],
                 'class' => $item['class'],
@@ -381,7 +396,7 @@ class expLayoutsCoreSiteSpecService
                 $extra['diff'] = $answer['diff'];
             if ( isset( $answer['status'] ) )
                 $extra['status'] = $answer['status'];
-            if ( $action === 'unchanged' && !empty( $answer['published'] ) && !empty( $answer['published_now'] ) )
+            if ( $action === 'unchanged' && $hadDraft && !empty( $answer['published'] ) )
                 $action = 'publish';
             $this->action( $state, 'content', $id, $action, $extra );
             foreach ( isset( $answer['warnings'] ) ? (array)$answer['warnings'] : array() as $warning )
@@ -448,8 +463,16 @@ class expLayoutsCoreSiteSpecService
                     $extraShared[$plannedIdentifier] = $plannedLayout['catalog'];
             $placeholders = function ( $id ) { return (int)$id >= expLayoutsCoreSiteSpecValidator::PLACEHOLDER_NODE && (int)$id < expLayoutsCoreSiteSpecValidator::PLACEHOLDER_OBJECT + 100000000 ? true : null; };
             $this->layouts->overlay( $state->dry_run ? $placeholders : null, $state->dry_run ? $placeholders : null, $state->dry_run ? $extraShared : array() );
-            $answer = $this->layouts->putSpec( $resolved, array( 'dry_run' => $state->dry_run ) );
+            $answer = $this->layouts->putSpec( $resolved, array( 'dry_run' => true ) );
             $this->layouts->overlay( null, null, array() );
+            // a layout that already says what the spec says (the diff has no change) is not written again: a layout
+            // never written through the service is stored a little differently, and would be rewritten for nothing
+            $same = !empty( $answer['ok'] ) && empty( $answer['create'] ) && isset( $answer['diff'] ) && !self::diffChanges( $answer['diff'] );
+            $creates = !empty( $answer['ok'] ) && !empty( $answer['create'] );
+            if ( !$state->dry_run && !empty( $answer['ok'] ) && !$same )
+                $answer = $this->layouts->putSpec( $resolved, array() );
+            elseif ( !$state->dry_run && $same )
+                $answer = array( 'ok' => true, 'unchanged' => true, 'layout' => $identifier, 'fingerprint' => isset( $answer['fingerprint'] ) ? $answer['fingerprint'] : null );
             if ( empty( $answer['ok'] ) )
             {
                 $this->action( $state, 'layout', $identifier, 'failed', array( 'detail' => self::errorText( $answer ) ) );
@@ -470,7 +493,7 @@ class expLayoutsCoreSiteSpecService
                 $this->action( $state, 'layout', $identifier, $action, $extra );
                 continue;
             }
-            $action = !empty( $answer['unchanged'] ) ? 'unchanged' : ( !empty( $answer['draft_created'] ) && $this->wasCreated( $answer ) ? 'create' : 'update' );
+            $action = !empty( $answer['unchanged'] ) ? 'unchanged' : ( $creates ? 'create' : 'update' );
             if ( isset( $answer['history_id'] ) )
                 $extra['history_id'] = $answer['history_id'];
             if ( $state->publish && $this->hasDraft( $identifier ) )
@@ -492,15 +515,6 @@ class expLayoutsCoreSiteSpecService
                 $extra['detail'] = $action === 'unchanged' ? null : 'draft; publish it in the layout editor or apply with --publish';
             $this->action( $state, 'layout', $identifier, $action, array_filter( $extra, function ( $v ) { return $v !== null; } ) );
         }
-    }
-
-    /**
-     * Whether a layout change that was written created the layout (putSpec() tells create from apply by the history
-     * operation; a draft made from a published layout is an update).
-     */
-    protected function wasCreated( array $answer )
-    {
-        return isset( $answer['revision'] ) && (int)$answer['revision'] === 1 && empty( $answer['before_fingerprint'] );
     }
 
     protected static function diffChanges( $diff )
@@ -914,6 +928,8 @@ class expLayoutsCoreSiteSpecService
      */
     protected static function exportFields( array $fields )
     {
+        // an empty value is left out: a spec names what a field holds, and applying it leaves other fields alone
+        $fields = array_filter( $fields, function ( $value ) { return $value !== '' && $value !== null; } );
         ksort( $fields );
         return $fields;
     }

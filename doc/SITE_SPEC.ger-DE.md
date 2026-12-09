@@ -44,11 +44,11 @@ Schritte auf `--publish` warten), `1` abgelehnt oder fehlgeschlagen, `2` falsche
     },
     "layouts": [
         {
-            "layout": { "identifier": "garten_start", "name": "Garten: Start", "type": "1_column" },
+            "layout": { "identifier": "garten_start", "name": "Garten: Start", "type": "layout_1" },
             "zones": { "main": { "blocks": [
                 { "type": "title", "parameters": { "title": "Willkommen" } },
                 { "type": "list", "collection": { "type": "dynamic", "limit": 6,
-                  "query": { "type": "children", "parameters": { "parent_location_id": "@neues" } } } }
+                  "query": { "type": "exponential_content_search", "parameters": { "parent_location_id": "@neues" } } } }
             ] } }
         }
     ],
