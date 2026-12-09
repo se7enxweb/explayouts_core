@@ -100,11 +100,20 @@ class TronProgramTest extends TestCase
 
     private function tools( int $userId ): array
     {
-        $r = $this->f['server']->handle( array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list', 'params' => (object)array() ), $this->session( $userId ) );
         $names = array();
-        foreach ( $r['result']['tools'] as $tool )
-            if ( strpos( $tool['name'], 'layouts_' ) === 0 )
-                $names[$tool['name']] = $tool;
+        $params = array();
+        // every page of tools/list
+        for ( $page = 0; $page < 100; $page++ )
+        {
+            $r = $this->f['server']->handle( array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list', 'params' => (object)$params ), $this->session( $userId ) );
+            $this->assertArrayHasKey( 'result', $r, json_encode( $r ) );
+            foreach ( $r['result']['tools'] as $tool )
+                if ( strpos( $tool['name'], 'layouts_' ) === 0 )
+                    $names[$tool['name']] = $tool;
+            if ( empty( $r['result']['nextCursor'] ) )
+                break;
+            $params = array( 'cursor' => $r['result']['nextCursor'] );
+        }
         ksort( $names );
         return $names;
     }
