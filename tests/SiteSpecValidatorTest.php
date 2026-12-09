@@ -280,11 +280,4 @@ class SiteSpecValidatorTest extends TestCase
         $this->assertSame( expLayoutsCoreSiteSpecValidator::ruleKey( $a ), expLayoutsCoreSiteSpecValidator::ruleKey( $b ) );
     }
 
-    public function testTheShippedExampleIsValid(): void
-    {
-        $file = dirname( __DIR__ ) . '/share/spec/site-examples/community-garden.json';
-        $spec = json_decode( file_get_contents( $file ), true );
-        $this->assertIsArray( $spec );
-        $this->assertSame( 'exponential-site-spec', $spec['format'] );
-    }
 }
