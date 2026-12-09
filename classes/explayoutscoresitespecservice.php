@@ -601,6 +601,10 @@ class expLayoutsCoreSiteSpecService
             $payload = array( 'targets' => $targets, 'conditions' => $rule['conditions'], 'enabled' => $enabled );
             if ( $rule['priority'] !== null )
                 $payload['priority'] = $rule['priority'];
+            // a run without --publish never switches a rule that exists on or off: that is a change of the live site
+            if ( $existing && !$state->publish )
+                $enabled = (bool)$existing['enabled'];
+            $payload['enabled'] = $enabled;
             if ( $existing )
             {
                 $same = (bool)$existing['enabled'] === $enabled

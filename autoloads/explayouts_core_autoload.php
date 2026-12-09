@@ -39,4 +39,10 @@ return array(
     'Exponential\\Command\\Extension\\ExplayoutsCore\\LayoutsRule' => 'extension/explayouts_core/classes/runnable/commands/php_layouts_spec.php',
     'Exponential\\Command\\Extension\\ExplayoutsCore\\LayoutsHistory' => 'extension/explayouts_core/classes/runnable/commands/php_layouts_spec.php',
     'Exponential\\Command\\Extension\\ExplayoutsCore\\LayoutsRevert' => 'extension/explayouts_core/classes/runnable/commands/php_layouts_spec.php',
+    'expLayoutsCoreSiteSpecFormat' => 'extension/explayouts_core/classes/explayoutscoresitespecformat.php',
+    'expLayoutsCoreSiteSpecLayoutService' => 'extension/explayouts_core/classes/explayoutscoresitespecservice.php',
+    'expLayoutsCoreSiteSpecService' => 'extension/explayouts_core/classes/explayoutscoresitespecservice.php',
+    'expLayoutsCoreSiteSpecValidator' => 'extension/explayouts_core/classes/explayoutscoresitespecvalidator.php',
+    'expLayoutsCoreSiteSpecXmlText' => 'extension/explayouts_core/classes/explayoutscoresitespecxmltext.php',
+    'Exponential\\Command\\Extension\\ExplayoutsCore\\LayoutsSiteSpec' => 'extension/explayouts_core/classes/runnable/commands/php_site_spec.php',
 );
