@@ -12,3 +12,8 @@ permissions:
 jobs:
   extension:
     uses: se7enxweb/.github/.github/workflows/extension-ci.yml@main
+    with:
+      # tests/*Test.php (phpunit.xml.dist) need no kernel and no database: the transfer format, its diff and id
+      # mapping, the layout spec format and its validator. The kernel scripts tests/explayoutscore*test.php
+      # (SQLite/MySQL round trips) are not part of this suite; they run with bin/php/ezexec.php in an installation.
+      phpunit: true
