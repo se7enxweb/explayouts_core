@@ -449,7 +449,9 @@ class expLayoutsCoreContentService
         return $this->asUser( function () use ( $parent, $class, $language, $userId ) {
             if ( !$parent->canRead() )
                 return false;
-            $parentClassId = (int)$parent->attribute( 'contentclass_id' );
+            // the class of the parent's object (a node has no contentclass_id of its own)
+            $parentObject = $parent->object();
+            $parentClassId = $parentObject instanceof eZContentObject ? (int)$parentObject->attribute( 'contentclass_id' ) : 0;
             $r = $parent->checkAccess( 'create', (int)$class['id'], $parentClassId, false, $language, $userId );
             return !is_array( $r ) && (int)$r === 1;
         } );

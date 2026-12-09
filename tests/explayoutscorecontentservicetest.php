@@ -183,6 +183,19 @@ if ( !function_exists( 'contentCheck' ) )
         else
             echo "  rich text not checked: expLayoutsCoreSiteSpecXmlText is not there\n";
 
+        // ---- limited policies: content/create with Class and ParentClass limitations decide where a user creates
+        $role = eZRole::create( 'Content service test' );
+        $role->store();
+        $role->appendPolicy( 'content', 'create', array( 'Class' => array( (int)$folder['id'] ), 'ParentClass' => array( (int)$folder['id'] ) ) );
+        $role->appendPolicy( 'content', 'read' );
+        $role->assignToUser( 10 );
+        eZRole::expireCache();
+        $limited = new expLayoutsCoreContentService( array( 'user' => eZUser::fetch( 10 ), 'channel' => 'test' ) );
+        $r = $limited->put( array( 'remote_id' => 'site-spec:limited', 'class' => 'folder', 'parent_node_id' => (int)$nodeId, 'fields' => array( 'name' => 'Limited' ) ), array( 'dry_run' => true ) );
+        contentCheck( $r['ok'], 'a folder in a folder: allowed by Class and ParentClass', $r );
+        $r = $limited->put( array( 'remote_id' => 'site-spec:limited', 'class' => 'folder', 'parent_node_id' => 5, 'fields' => array( 'name' => 'Limited' ) ), array( 'dry_run' => true ) );
+        contentCheck( !$r['ok'] && $r['error']['code'] === 'access_denied', 'a folder in a user group: refused by ParentClass', $r );
+
         // ---- a trusted service (the console's shell account)
         $shell = new expLayoutsCoreContentService( array( 'trusted' => true, 'channel' => 'cli' ) );
         $r = $shell->put( array( 'remote_id' => 'site-spec:about', 'fields' => array( 'short_name' => 'About' ) ), array( 'dry_run' => true ) );
