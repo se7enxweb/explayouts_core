@@ -482,6 +482,12 @@ class expLayoutsCoreSiteSpecValidator
                     $text = isset( $value['text'] ) ? $this->plain( $value['text'], $path . '/text', $label . ' (text)' ) : '';
                     $value = isset( $value['url'] ) ? $value['url'] : '';
                 }
+                elseif ( is_string( $value ) && strpos( $value, '|' ) !== false )
+                {
+                    // the stored form, as exp:layouts:spec export writes it: "<address>|<text>"
+                    list( $value, $text ) = explode( '|', $value, 2 );
+                    $text = $this->plain( $text, $path, $label . ' (text)' );
+                }
                 $value = $this->plain( $value, $path, $label, 2000 );
                 if ( $value === null || $text === null )
                     return null;
@@ -516,6 +522,8 @@ class expLayoutsCoreSiteSpecValidator
                 return implode( ', ', $clean );
             case 'ezdate':
             case 'ezdatetime':
+                if ( is_string( $value ) && preg_match( '/^-?[0-9]{1,12}$/', $value ) )
+                    $value = (int)$value;
                 if ( is_int( $value ) )
                     return (string)$value;
                 $pattern = $field['datatype'] === 'ezdate' ? '/^\d{4}-\d{2}-\d{2}$/' : '/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?([+\-]\d{2}:?\d{2}|Z)?)?$/';
@@ -527,7 +535,7 @@ class expLayoutsCoreSiteSpecValidator
                 }
                 return (string)$time;
             case 'ezselection':
-                $names = is_string( $value ) ? array( $value ) : $value;
+                $names = is_string( $value ) ? ( $value === '' ? array() : explode( '|', $value ) ) : $value;
                 if ( !self::isList( $names ) )
                 {
                     $this->error( 'invalid_field_value', $path, $label . ' is an option name, or a list of them.' );
@@ -604,7 +612,19 @@ class expLayoutsCoreSiteSpecValidator
         }
         $out = array();
         $seen = array();
-        $self = $this;
+        // a shared layout of the spec may be linked by the other layouts of the spec (it is published first)
+        $layoutCatalog = (array)$this->catalog['layouts'];
+        foreach ( $layouts as $layout )
+        {
+            if ( !self::isMap( $layout ) || empty( $layout['layout']['shared'] ) || !isset( $layout['layout']['identifier'], $layout['layout']['type'] )
+                 || !is_string( $layout['layout']['identifier'] ) || !is_string( $layout['layout']['type'] )
+                 || !isset( $layoutCatalog['layout_types'][$layout['layout']['type']] ) || isset( $layoutCatalog['shared_layouts'][$layout['layout']['identifier']] ) )
+                continue;
+            $type = $layoutCatalog['layout_types'][$layout['layout']['type']];
+            $layoutCatalog['shared_layouts'][$layout['layout']['identifier']] = array( 'id' => 0, 'identifier' => $layout['layout']['identifier'],
+                'name' => isset( $layout['layout']['name'] ) && is_string( $layout['layout']['name'] ) ? $layout['layout']['name'] : $layout['layout']['identifier'],
+                'group' => $type['group'], 'zones' => $type['zones'], 'in_spec' => true );
+        }
         foreach ( $layouts as $index => $layout )
         {
             $path = '/layouts/' . $index;
@@ -630,16 +650,16 @@ class expLayoutsCoreSiteSpecValidator
 
             $errors = array();
             $used = array();
-            $resolved = expLayoutsCoreSiteSpecFormat::resolveLayout( $layout, (array)$this->catalog['layouts'], array( $this, 'placeholder' ), $path, $errors, $used );
+            $resolved = expLayoutsCoreSiteSpecFormat::resolveLayout( $layout, $layoutCatalog, array( $this, 'placeholder' ), $path, $errors, $used );
             foreach ( $errors as $error )
                 $this->error( $error['code'], $error['path'], $error['message'] );
             if ( $errors )
                 continue;
 
             if ( is_callable( $this->context['layout_validate'] ) )
-                $result = call_user_func( $this->context['layout_validate'], $resolved, $this->existsCallable( 'node' ), $this->existsCallable( 'object' ) );
+                $result = call_user_func( $this->context['layout_validate'], $resolved, $this->existsCallable( 'node' ), $this->existsCallable( 'object' ), $layoutCatalog['shared_layouts'] );
             else
-                $result = expLayoutsCoreSpecValidator::validate( $resolved, (array)$this->catalog['layouts'],
+                $result = expLayoutsCoreSpecValidator::validate( $resolved, $layoutCatalog,
                     array( 'node_exists' => $this->existsCallable( 'node' ), 'object_exists' => $this->existsCallable( 'object' ) ) );
             foreach ( isset( $result['errors'] ) ? $result['errors'] : array() as $error )
                 $this->error( $error['code'], $path . $error['path'], $error['message'] );
@@ -647,7 +667,14 @@ class expLayoutsCoreSiteSpecValidator
                 if ( $warning['code'] !== 'layout_exists' )
                     $this->warning( $warning['code'], $path . $warning['path'], $warning['message'] );
             if ( !empty( $result['ok'] ) || isset( $result['spec'] ) )
-                $out[] = array( 'identifier' => $identifier, 'spec' => $layout, 'references' => array_keys( $used ) );
+            {
+                $links = array();
+                foreach ( isset( $layout['zones'] ) && is_array( $layout['zones'] ) ? $layout['zones'] : array() as $zone )
+                    if ( is_array( $zone ) && isset( $zone['link']['layout'] ) && is_string( $zone['link']['layout'] ) )
+                        $links[] = $zone['link']['layout'];
+                $out[] = array( 'identifier' => $identifier, 'spec' => $layout, 'shared' => !empty( $layout['layout']['shared'] ),
+                                'references' => array_keys( $used ), 'links' => array_values( array_unique( $links ) ) );
+            }
         }
         return $out;
     }

@@ -121,6 +121,16 @@ class SiteSpecValidatorTest extends TestCase
         $this->assertSame( (string)strtotime( '2026-05-01' ), $fields['publish_date'] );
         $this->assertSame( '1700000000', $fields['starts'] );
         $this->assertSame( 'Red|Green', $fields['colours'] );
+
+        // the stored forms that exp:layouts:spec export writes are read back as they are
+        $stored = array( 'title' => 'T', 'website' => 'https://example.org|Example', 'publish_date' => '1777593600', 'colours' => 'Red|Green', 'colour' => '', 'body' => '<p>x</p>' );
+        $result = self::validate( self::withItem( array( 'id' => 'x', 'class' => 'article', 'fields' => $stored ) ) );
+        $this->assertTrue( $result['ok'], json_encode( $result['errors'] ) );
+        $fields = $result['site']['items'][3]['fields'];
+        $this->assertSame( 'https://example.org|Example', $fields['website'] );
+        $this->assertSame( '1777593600', $fields['publish_date'] );
+        $this->assertSame( 'Red|Green', $fields['colours'] );
+        $this->assertSame( '', $fields['colour'] );
         $this->assertSame( '<p>x</p>', $fields['body'] );
 
         $cases = array(

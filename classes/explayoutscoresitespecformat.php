@@ -81,7 +81,8 @@ class expLayoutsCoreSiteSpecFormat
      *
      * @param array $layout a layout spec
      * @param array $catalog the layout catalog (expLayoutsCoreSpecCatalog::build())
-     * @param callable $resolve function( string $kind (node|object), string $item ): int|null
+     * @param callable $resolve function( string $kind (node|object), string $item ): int, null (no such item) or
+     *                          false (the item has no node or object yet)
      * @param string $path JSON pointer of the layout spec in the site spec
      * @param array $errors receives array( code, path, message )
      * @param array $used receives the item ids referenced
@@ -89,10 +90,22 @@ class expLayoutsCoreSiteSpecFormat
      */
     public static function resolveLayout( array $layout, array $catalog, $resolve, $path, array &$errors, array &$used )
     {
+        return self::mapReferences( $layout, $catalog, function ( $kind, $value, $valuePath ) use ( $resolve, &$errors, &$used ) {
+            return self::resolveValue( $value, $kind, $resolve, $valuePath, $errors, $used );
+        }, $path );
+    }
+
+    /**
+     * Calls $map for every value of a layout spec that takes a node or an object and puts its answer in place.
+     *
+     * @param callable $map function( string $kind (node|object), mixed $value, string $path ): mixed
+     */
+    public static function mapReferences( array $layout, array $catalog, $map, $path = '' )
+    {
         if ( isset( $layout['zones'] ) && is_array( $layout['zones'] ) )
             foreach ( $layout['zones'] as $zone => $data )
                 if ( is_array( $data ) && isset( $data['blocks'] ) && is_array( $data['blocks'] ) )
-                    $layout['zones'][$zone]['blocks'] = self::resolveBlocks( $data['blocks'], $catalog, $resolve, $path . '/zones/' . self::escape( $zone ) . '/blocks', $errors, $used );
+                    $layout['zones'][$zone]['blocks'] = self::mapBlocks( $data['blocks'], $catalog, $map, $path . '/zones/' . self::escape( $zone ) . '/blocks' );
         return $layout;
     }
 
@@ -101,7 +114,7 @@ class expLayoutsCoreSiteSpecFormat
         return str_replace( array( '~', '/' ), array( '~0', '~1' ), (string)$key );
     }
 
-    protected static function resolveBlocks( array $blocks, array $catalog, $resolve, $path, array &$errors, array &$used )
+    protected static function mapBlocks( array $blocks, array $catalog, $map, $path )
     {
         foreach ( $blocks as $index => $block )
         {
@@ -114,37 +127,39 @@ class expLayoutsCoreSiteSpecFormat
                 foreach ( $block['parameters'] as $name => $value )
                 {
                     $kind = $definition && isset( $definition['parameters'][$name]['reference'] ) ? $definition['parameters'][$name]['reference'] : null;
-                    $blocks[$index]['parameters'][$name] = self::resolveValue( $value, $kind, $resolve, $blockPath . '/parameters/' . self::escape( $name ), $errors, $used );
+                    if ( $kind === 'node' || $kind === 'object' )
+                        $blocks[$index]['parameters'][$name] = call_user_func( $map, $kind, $value, $blockPath . '/parameters/' . self::escape( $name ) );
                 }
             if ( isset( $block['collection'] ) && is_array( $block['collection'] ) )
-                $blocks[$index]['collection'] = self::resolveCollection( $block['collection'], $catalog, $resolve, $blockPath . '/collection', $errors, $used );
+                $blocks[$index]['collection'] = self::mapCollection( $block['collection'], $catalog, $map, $blockPath . '/collection' );
             if ( isset( $block['collections'] ) && is_array( $block['collections'] ) )
                 foreach ( $block['collections'] as $key => $collection )
                     if ( is_array( $collection ) )
-                        $blocks[$index]['collections'][$key] = self::resolveCollection( $collection, $catalog, $resolve, $blockPath . '/collections/' . self::escape( $key ), $errors, $used );
+                        $blocks[$index]['collections'][$key] = self::mapCollection( $collection, $catalog, $map, $blockPath . '/collections/' . self::escape( $key ) );
             if ( isset( $block['placeholders'] ) && is_array( $block['placeholders'] ) )
                 foreach ( $block['placeholders'] as $name => $children )
                     if ( is_array( $children ) )
-                        $blocks[$index]['placeholders'][$name] = self::resolveBlocks( $children, $catalog, $resolve, $blockPath . '/placeholders/' . self::escape( $name ), $errors, $used );
+                        $blocks[$index]['placeholders'][$name] = self::mapBlocks( $children, $catalog, $map, $blockPath . '/placeholders/' . self::escape( $name ) );
         }
         return $blocks;
     }
 
-    protected static function resolveCollection( array $collection, array $catalog, $resolve, $path, array &$errors, array &$used )
+    protected static function mapCollection( array $collection, array $catalog, $map, $path )
     {
         if ( isset( $collection['items'] ) && is_array( $collection['items'] ) )
             foreach ( $collection['items'] as $index => $item )
                 if ( is_array( $item ) )
                     foreach ( array( 'node', 'object' ) as $kind )
                         if ( isset( $item[$kind] ) )
-                            $collection['items'][$index][$kind] = self::resolveValue( $item[$kind], $kind, $resolve, $path . '/items/' . $index . '/' . $kind, $errors, $used );
+                            $collection['items'][$index][$kind] = call_user_func( $map, $kind, $item[$kind], $path . '/items/' . $index . '/' . $kind );
         if ( isset( $collection['query']['parameters'] ) && is_array( $collection['query']['parameters'] ) )
         {
             $type = isset( $collection['query']['type'] ) && is_string( $collection['query']['type'] ) ? $collection['query']['type'] : null;
             foreach ( $collection['query']['parameters'] as $name => $value )
             {
                 $kind = $type !== null && isset( $catalog['queries'][$type]['parameters'][$name]['reference'] ) ? $catalog['queries'][$type]['parameters'][$name]['reference'] : null;
-                $collection['query']['parameters'][$name] = self::resolveValue( $value, $kind, $resolve, $path . '/query/parameters/' . self::escape( $name ), $errors, $used );
+                if ( $kind === 'node' || $kind === 'object' )
+                    $collection['query']['parameters'][$name] = call_user_func( $map, $kind, $value, $path . '/query/parameters/' . self::escape( $name ) );
             }
         }
         return $collection;
