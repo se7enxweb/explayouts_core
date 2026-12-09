@@ -22,6 +22,8 @@ return array(
     'expLayoutsCoreSpecTables' => 'extension/explayouts_core/classes/explayoutscorespectables.php',
     'expLayoutsCoreSpecService' => 'extension/explayouts_core/classes/explayoutscorespecservice.php',
     'expLayoutsCoreSpecDiff' => 'extension/explayouts_core/classes/explayoutscorespecdiff.php',
+    'expLayoutsCoreTronProgram' => 'extension/explayouts_core/classes/explayoutscoretronprogram.php',
+    'expLayoutsCoreTronUserScope' => 'extension/explayouts_core/classes/explayoutscoretronprogram.php',
     'expLayoutsCoreContentFields' => 'extension/explayouts_core/classes/explayoutscorecontentfields.php',
     'expLayoutsCoreContentService' => 'extension/explayouts_core/classes/explayoutscorecontentservice.php',
     'expLayoutsCoreSpecConflict' => 'extension/explayouts_core/classes/explayoutscorespecservice.php',
