@@ -92,6 +92,7 @@ abstract class LayoutsSpecCommand extends \Exponential\Runnable\Command
         if ( !empty( $result['dry_run'] ) )
         {
             $cli->output( 'Dry run: the spec is valid; nothing was written. ' . self::counts( $result ) );
+            $this->diffLines( $result );
             return;
         }
         if ( !empty( $result['unchanged'] ) )
@@ -111,9 +112,22 @@ abstract class LayoutsSpecCommand extends \Exponential\Runnable\Command
             $line .= '; the draft was made';
         if ( !empty( $result['draft_discarded'] ) )
             $line .= '; the draft was discarded';
-        $cli->output( $line . '. It is not published: publish it in the layout editor.' );
+        $cli->output( $line . '. It is not published: publish it in the layout editor or with exp:layouts:publish.' );
         if ( isset( $result['counts'] ) )
             $cli->output( self::counts( $result ) );
+        $this->diffLines( $result );
+    }
+
+    /** The lines of the answer's diff (expLayoutsCoreSpecDiff), when it has one. */
+    protected function diffLines( array $result )
+    {
+        if ( !isset( $result['diff']['lines'] ) )
+            return;
+        $cli = $this->cli();
+        if ( !$result['diff']['lines'] )
+            $cli->output( 'No difference.' );
+        foreach ( $result['diff']['lines'] as $line )
+            $cli->output( '  ' . $line );
     }
 
     protected static function counts( array $result )
@@ -396,6 +410,55 @@ class LayoutsDraft extends LayoutsSpecCommand
     protected function execute( \expLayoutsCoreSpecService $service, array $options, array $arguments )
     {
         return $arguments ? $service->createDraft( $arguments[0] ) : self::usageError( 'Give the layout.' );
+    }
+}
+
+/** exp:layouts:publish - publishes the draft of a layout. */
+class LayoutsPublish extends LayoutsSpecCommand
+{
+    protected function usage()
+    {
+        return "Publishes the draft of a layout: what it holds goes live. Shows what would go live with --dry-run first; "
+             . "--base publishes only the draft that was reviewed.\n\n"
+             . "  exp:layouts:publish <layout> [--dry-run] [--base=<fingerprint>] [--key=<idempotency key>] [--json]";
+    }
+
+    protected function optionConfig()
+    {
+        return array( '[dry-run][base:][key:]', '[layout]', array(
+            'dry-run' => 'Show what would go live; publish nothing',
+            'base' => 'Refuse (conflict) unless the draft still has this fingerprint (the dry run shows it)',
+            'key' => 'An idempotency key: the same publish sent again with it is done once' ) );
+    }
+
+    protected function execute( \expLayoutsCoreSpecService $service, array $options, array $arguments )
+    {
+        return $arguments ? $service->publish( $arguments[0], self::changeOptions( $options ) ) : self::usageError( 'Give the layout.' );
+    }
+
+    protected function textBody( array $result )
+    {
+        $cli = $this->cli();
+        if ( !empty( $result['dry_run'] ) )
+        {
+            $cli->output( 'Dry run: publishing "' . $result['layout'] . '" (draft fingerprint ' . $result['fingerprint'] . ') would make these changes live; nothing was published.' );
+            $this->diffLines( $result );
+            foreach ( $result['effects'] as $effect )
+                $cli->output( '  effect: ' . $effect );
+            return;
+        }
+        if ( !empty( $result['unchanged'] ) )
+        {
+            $cli->output( '"' . $result['layout'] . '" is published already; nothing to do.' );
+            return;
+        }
+        if ( !empty( $result['replayed'] ) )
+        {
+            $cli->output( 'Done before (same idempotency key): revision ' . $result['revision'] . ' of "' . $result['layout'] . '".' );
+            return;
+        }
+        $cli->output( 'Published "' . $result['layout'] . '", revision ' . $result['revision'] . ' (history ' . $result['history_id'] . ').' );
+        $this->diffLines( $result );
     }
 }
 

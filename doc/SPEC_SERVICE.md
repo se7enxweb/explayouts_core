@@ -17,7 +17,13 @@ over the same service; switched off, nothing else changes.
 
 - **Drafts only.** Every change is written to the draft of a layout (made from the published layout when there is
   none). A published row is never written, so a published shared layout and every page that shows a layout stay as
-  they are. Publishing is done by a person in the layout editor.
+  they are. Publishing is a separate, explicit step: a person in the layout editor, or `publish()`
+  (`exp:layouts:publish`, tron's `layouts_publish`) with the same policy the editor asks for and only through the
+  channels of `[SpecSettings] PublishChannels[]`.
+- **See before you write.** Every dry run answers with a `diff` (`expLayoutsCoreSpecDiff`): the layout fields, the
+  zones and, block by block, what would be added, removed or changed; a change that was written answers with it too.
+  A publish dry run answers with what would go live, its effects and the draft's fingerprint, which `base_fingerprint`
+  then binds the publish to: only the draft that was reviewed goes live.
 - **Policies.** Reads need `explayouts_ui_api/read`, changes `explayouts_ui_api/edit`, the functions the layout
   editor's JSON API checks, for the user the service runs as (the current user by default). Refusals are audited
   (`data.explayouts_core.spec.denied`).
@@ -71,6 +77,7 @@ command. Every command takes `--json`. Exit codes: 0 done, 1 refused or failed, 
 | `exp:layouts:apply <layout> <spec.json\|-> [--dry-run] [--base=<fingerprint>] [--key=<key>]` | applies a spec to the draft |
 | `exp:layouts:apply --create <spec.json\|->` | creates a layout as a draft |
 | `exp:layouts:draft <layout>` | makes the draft of a published layout |
+| `exp:layouts:publish <layout> [--dry-run] [--base=<fingerprint>] [--key=<key>]` | publishes the draft (a dry run first shows what goes live) |
 | `exp:layouts:block add\|update\|collection <layout> <path> <json\|->` | one block (see paths in SPEC.md) |
 | `exp:layouts:block move <layout> <from> <to>`, `exp:layouts:block remove <layout> <path>` | |
 | `exp:layouts:rule list <layout>`, `exp:layouts:rule set <layout> <rule.json\|-> [--live]` | rules |
@@ -115,7 +122,9 @@ Constructor options: `user` (an `eZUser`, default the current user), `channel` (
 | `listRules( $ref )` | `rules` |
 | `history( $ref, $limit = 50 )` | `history`, `can_undo`, `can_redo` |
 | `validate( $spec, $ref = null )` | `spec` (normalised), `warnings`, `counts` |
-| `createLayout( $spec, $options )`, `createDraft( $ref, $options )`, `applySpec( $ref, $spec, $options )` | `layout`, `draft_id`, `draft_created`, `revision`, `history_id`, `fingerprint`, `before_fingerprint`, `warnings`, `counts`; or `unchanged`, `replayed`, `dry_run` |
+| `createLayout( $spec, $options )`, `createDraft( $ref, $options )`, `applySpec( $ref, $spec, $options )` | `layout`, `draft_id`, `draft_created`, `revision`, `history_id`, `fingerprint`, `before_fingerprint`, `warnings`, `counts`, `diff`; or `unchanged`, `replayed`, `dry_run` (with `create`, `spec`, `diff`) |
+| `putSpec( $spec, $options )` | applies the spec to the layout it names (`layout.identifier`), or creates that layout; as applySpec |
+| `publish( $ref, $options )` | `layout`, `published_id`, `revision`, `history_id`, `fingerprint`, `first_publish`, `diff`, `effects`; or `unchanged`, `replayed`, `dry_run` (with `fingerprint`, `published_fingerprint`, `diff`, `effects`, `rules`) |
 | `addBlock( $ref, $path, $block, $options )`, `updateBlock( $ref, $path, $changes, $options )`, `setCollection( $ref, $path, $collection, $options )`, `moveBlock( $ref, $from, $to, $options )`, `removeBlock( $ref, $path, $options )` | as applySpec |
 | `setRule( $ref, $rule, $options )` | `rule`, `revision`, `history_id` |
 | `undo( $ref, $options )`, `redo( $ref, $options )`, `revert( $ref, $historyId, $options )` | `operation`, `revision`, `history_id`, `reverted`, `fingerprint`, `draft_discarded` |
@@ -124,7 +133,10 @@ Constructor options: `user` (an `eZUser`, default the current user), `channel` (
 `base_fingerprint`, `idempotency_key` (1-64 of `A-Z a-z 0-9 _ . : -`); undo/revert: `force`, `allow_live`; rules:
 `allow_live`, `dry_run`.
 
-Error codes (`error.code`): `access_denied`, `not_installed`, `not_found`, `no_draft`, `invalid_spec` (with
+A publish is a barrier in the history: nothing before it is undone (`nothing_to_undo`), and a publish itself is not
+undone; change the draft and publish again.
+
+Error codes (`error.code`): `access_denied`, `publish_not_allowed`, `not_installed`, `not_found`, `no_draft`, `invalid_spec` (with
 `errors`), `invalid_request`, `group_not_allowed`, `layout_exists`, `conflict`, `idempotency_key_reused`,
 `live_change_not_allowed`, `nothing_to_undo`, `write_failed`.
 
@@ -162,6 +174,7 @@ Do not call a change inside a database transaction of your own: the service hold
 | `MaxParameterBytes` | 65536 | |
 | `MaxCollectionItems` | 100 | |
 | `HistoryLimit` | 200 | history rows kept per layout |
+| `PublishChannels[]` | cli, tron, api | the channels that may publish a draft through the service; empty: only the editor publishes |
 
 ## Tests
 

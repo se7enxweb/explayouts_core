@@ -7,8 +7,9 @@
  * What it guarantees:
  *
  * - Drafts only. Every change is written to the draft of a layout (status 1), made from the published layout when
- *   there is none. A published row is never written, so a published shared layout is never changed. Publishing stays
- *   an action of a person in the layout editor. A rule (rules are not drafted) is created disabled; enabling a rule or
+ *   there is none. A change never writes a published row. Publishing is its own explicit step: a person in the layout
+ *   editor, or publish() with explayouts_ui_api/edit through a channel of [SpecSettings] PublishChannels[], bound to
+ *   the fingerprint of the draft that was reviewed. A rule (rules are not drafted) is created disabled; enabling a rule or
  *   changing an enabled one needs the option allow_live, which only the console offers.
  * - Policies. Reads need explayouts_ui_api/read, changes explayouts_ui_api/edit, the functions the editor's JSON API
  *   checks, for the user the service runs as (the current user by default). The console trusts the shell account
@@ -763,12 +764,19 @@ class expLayoutsCoreSpecService
             // the zones the new type does not have are emptied before the type changes, and then removed (write())
         }
 
-        if ( !empty( $options['dry_run'] ) )
-            return array( 'ok' => true, 'dry_run' => true, 'layout' => $identifier, 'spec' => $normalised,
-                          'warnings' => $validation['warnings'], 'counts' => $validation['counts'], 'fingerprint' => $beforeFingerprint );
+        // what the change does to the draft, for the person or agent to read first (a dry run) and afterwards
+        $diff = expLayoutsCoreSpecDiff::diff( $rows ? $currentSpec : null, $normalised, true );
 
-        return $this->write( $rows, $identifier, $operation, $normalised, $currentDocument, $beforeFingerprint, $key, $requestHash,
-                             isset( $built['summary'] ) ? (array)$built['summary'] : array(), $validation, $options );
+        if ( !empty( $options['dry_run'] ) )
+            return array( 'ok' => true, 'dry_run' => true, 'layout' => $identifier, 'create' => $rows === null, 'spec' => $normalised,
+                          'warnings' => $validation['warnings'], 'counts' => $validation['counts'], 'fingerprint' => $beforeFingerprint,
+                          'diff' => $diff );
+
+        $result = $this->write( $rows, $identifier, $operation, $normalised, $currentDocument, $beforeFingerprint, $key, $requestHash,
+                                isset( $built['summary'] ) ? (array)$built['summary'] : array(), $validation, $options );
+        if ( !empty( $result['ok'] ) && empty( $result['replayed'] ) )
+            $result['diff'] = $diff;
+        return $result;
     }
 
     /**
@@ -951,6 +959,163 @@ class expLayoutsCoreSpecService
         return $out;
     }
 
+    // ------------------------------------------------------------------ create or apply, publish
+
+    /**
+     * Applies a spec to the layout it names (layout.identifier), or creates that layout when there is none: the one
+     * call a script, an agent or the site builder makes for "this layout should look like this". Always a draft.
+     *
+     * @param array $options as applySpec()
+     */
+    public function putSpec( $spec, array $options = array() )
+    {
+        $decoded = expLayoutsCoreSpecFormat::decode( $spec, $decodeError );
+        if ( $decoded === null )
+            return self::fail( 'invalid_spec', $decodeError, array( 'errors' => array( array( 'code' => 'invalid_json', 'path' => '', 'message' => $decodeError ) ) ) );
+        $layout = isset( $decoded['layout'] ) ? expLayoutsCoreSpecFormat::plain( $decoded['layout'] ) : array();
+        $identifier = is_array( $layout ) && isset( $layout['identifier'] ) && is_string( $layout['identifier'] ) ? $layout['identifier'] : '';
+        if ( $identifier === '' || !preg_match( expLayoutsCoreSpecFormat::IDENTIFIER_PATTERN, $identifier ) )
+            return self::fail( 'invalid_spec', 'The spec names no layout (layout.identifier).',
+                array( 'errors' => array( array( 'code' => 'invalid_identifier', 'path' => '/layout/identifier', 'message' => 'layout.identifier is required here.' ) ) ) );
+        if ( $this->can( 'read' ) && $this->resolve( $identifier ) )
+            return $this->applySpec( $identifier, $decoded, $options );
+        return $this->createLayout( $decoded, $options );
+    }
+
+    /**
+     * Whether this service's channel may publish ([SpecSettings] PublishChannels[]).
+     */
+    public function channelMayPublish()
+    {
+        $channels = expLayoutsCoreSpecCatalog::setting( 'PublishChannels' );
+        return is_array( $channels ) && in_array( $this->channel, $channels, true );
+    }
+
+    /**
+     * Publishes the draft of a layout: what the draft holds goes live on every page the layout is shown on (for a
+     * shared layout: on every layout that links one of its zones). The explicit second step after a change of the
+     * draft; needs explayouts_ui_api/edit, as publishing in the editor does, and a channel in
+     * [SpecSettings] PublishChannels[].
+     *
+     * @param array $options dry_run (answer what would go live, change nothing), base_fingerprint (publish only the
+     *                       draft that was reviewed: the fingerprint of a dry run or of getLayout()), idempotency_key
+     */
+    public function publish( $ref, array $options = array() )
+    {
+        if ( !$this->can( 'edit' ) )
+            return $this->denied( 'edit', 'publish' );
+        if ( !$this->channelMayPublish() )
+            return self::fail( 'publish_not_allowed', 'Publishing through "' . $this->channel . '" is switched off ([SpecSettings] PublishChannels[]); publish the draft in the layout editor.' );
+        if ( !$this->tablesReady() )
+            return $this->notInstalled();
+        $rows = $this->resolve( $ref );
+        if ( !$rows )
+            return self::fail( 'not_found', 'There is no layout "' . $ref . '".' );
+        $identifier = $rows['identifier'];
+        $layout = $this->describe( $rows );
+        if ( !$this->groupAllowed( $layout['type'] ) )
+            return self::fail( 'group_not_allowed', 'Layouts of the group "' . $layout['group'] . '" are not changed through specs.' );
+
+        $key = isset( $options['idempotency_key'] ) ? (string)$options['idempotency_key'] : '';
+        if ( $key !== '' && !preg_match( '/^[A-Za-z0-9_.:\-]{1,64}$/', $key ) )
+            return self::fail( 'invalid_request', 'An idempotency key is 1-64 letters, digits, "_", ".", ":" or "-".' );
+        $base = isset( $options['base_fingerprint'] ) ? (string)$options['base_fingerprint'] : '';
+        $requestHash = hash( 'sha256', 'publish|' . $identifier . '|' . $base );
+        if ( $key !== '' )
+        {
+            $previous = expLayoutsCoreSpecHistory::fetchByKey( $identifier, $key );
+            if ( $previous )
+            {
+                if ( (string)$previous->attribute( 'request_hash' ) !== $requestHash )
+                    return self::fail( 'idempotency_key_reused', 'The idempotency key "' . $key . '" was used for another change of this layout.' );
+                return array( 'ok' => true, 'replayed' => true, 'layout' => $identifier, 'revision' => (int)$previous->attribute( 'revision' ),
+                              'history_id' => (int)$previous->attribute( 'id' ), 'fingerprint' => (string)$previous->attribute( 'after_hash' ) );
+            }
+        }
+
+        $known = expLayoutsCoreSpecCatalog::knownParameters( $this->catalog() );
+        $publishedDocument = $rows['published'] ? self::export( $rows['published'] ) : null;
+        $publishedFingerprint = expLayoutsCoreSpecFormat::fingerprint( $publishedDocument );
+        if ( !$rows['draft'] )
+        {
+            // published already: the same request again changes nothing
+            if ( $base !== '' && $base === $publishedFingerprint )
+                return array( 'ok' => true, 'unchanged' => true, 'layout' => $identifier, 'fingerprint' => $publishedFingerprint );
+            return self::fail( 'no_draft', 'The layout "' . $identifier . '" has no draft to publish.' );
+        }
+        $draftDocument = self::export( $rows['draft'] );
+        $draftFingerprint = expLayoutsCoreSpecFormat::fingerprint( $draftDocument );
+        if ( $base !== '' && $base !== $draftFingerprint )
+            return self::fail( 'conflict', 'The draft changed since you reviewed it; review it again (fingerprint ' . $draftFingerprint . ').', array( 'fingerprint' => $draftFingerprint ) );
+
+        $diff = expLayoutsCoreSpecDiff::diff(
+            $publishedDocument ? expLayoutsCoreSpecFormat::fromDocument( $publishedDocument, $known ) : null,
+            expLayoutsCoreSpecFormat::fromDocument( $draftDocument, $known ), false );
+        $effects = array( 'the draft replaces the published layout "' . $identifier . '" and is removed; the pages the layout is shown on show it at once' );
+        if ( $layout['shared'] )
+            $effects[] = 'it is a shared layout: every layout that links one of its zones shows the new blocks at once';
+        $effects[] = 'the layout resolver cache is cleared';
+        if ( !empty( $options['dry_run'] ) )
+            return array( 'ok' => true, 'dry_run' => true, 'layout' => $identifier, 'fingerprint' => $draftFingerprint,
+                          'published_fingerprint' => $rows['published'] ? $publishedFingerprint : null, 'first_publish' => !$rows['published'],
+                          'diff' => $diff, 'effects' => $effects, 'rules' => $this->rulesOf( $rows ) );
+
+        $revision = expLayoutsCoreSpecHistory::lastRevision( $identifier ) + 1;
+        $db = eZDB::instance();
+        $this->userId();   // read before the transaction: the user lookup is not part of it
+        $db->setErrorHandling( eZDB::ERROR_HANDLING_EXCEPTIONS );
+        $stage = 'reserve';
+        try
+        {
+            $db->begin();
+            $entry = $this->reserve( $identifier, $revision, 'publish', $key, $requestHash );
+            $this->afterReserve( $entry );
+            $stage = 'write';
+            $fresh = $this->resolve( $identifier );
+            if ( !$fresh || !$fresh['draft'] || expLayoutsCoreSpecFormat::fingerprint( self::export( $fresh['draft'] ) ) !== $draftFingerprint )
+                throw new expLayoutsCoreSpecConflict( 'The draft changed while the publish was prepared.' );
+            $service = new expLayoutsCoreLayoutService();
+            $published = $service->publish( (int)$fresh['draft']->attribute( 'id' ) );
+            if ( !$published )
+                throw new RuntimeException( 'The draft could not be published.' );
+            $after = expLayoutsCoreSpecFormat::fingerprint( self::export( $published ) );
+            $entry->setAttribute( 'layout_id', (int)$published->attribute( 'id' ) );
+            $entry->setAttribute( 'before_hash', $rows['published'] ? $publishedFingerprint : '' );
+            $entry->setAttribute( 'after_hash', $after );
+            $entry->setAttribute( 'before_data', $publishedDocument ? expLayoutsCoreSpecFormat::encode( $publishedDocument, false ) : '' );
+            $entry->setAttribute( 'summary', expLayoutsCoreSpecFormat::encode( array( 'draft_fingerprint' => $draftFingerprint, 'first_publish' => !$rows['published'],
+                                                                                         'added' => $diff['summary']['added'], 'removed' => $diff['summary']['removed'],
+                                                                                         'changed' => $diff['summary']['changed'] ), false ) );
+            $entry->store();
+            $db->commit();
+        }
+        catch ( Exception $e )
+        {
+            if ( $db->transactionCounter() > 0 )
+                $db->rollback();
+            $db->setErrorHandling( eZDB::ERROR_HANDLING_STANDARD );
+            $this->record( self::AUDIT_CHANGE, array(
+                'object' => array( 'type' => 'explayouts', 'name' => (string)$identifier ),
+                'after' => array( 'operation' => 'publish', 'channel' => $this->channel, 'revision' => $revision ),
+                'result' => 'failed',
+                'error' => $e->getMessage(),
+            ) );
+            if ( self::isContention( $e, $stage ) )
+                return self::fail( 'conflict', 'Another change of "' . $identifier . '" was made at the same time; nothing was published. Review the draft again.', array( 'detail' => $e->getMessage() ) );
+            return self::fail( 'write_failed', 'The draft could not be published; nothing was changed: ' . $e->getMessage() );
+        }
+        $db->setErrorHandling( eZDB::ERROR_HANDLING_STANDARD );
+        self::clearRuleCaches();
+        $this->record( self::AUDIT_CHANGE, array(
+            'object' => array( 'type' => 'explayouts', 'id' => (int)$published->attribute( 'id' ), 'name' => (string)$identifier ),
+            'after' => array( 'operation' => 'publish', 'channel' => $this->channel, 'revision' => $revision, 'fingerprint' => $after ),
+            'result' => 'success',
+        ) );
+        return array( 'ok' => true, 'layout' => $identifier, 'published_id' => (int)$published->attribute( 'id' ), 'revision' => $revision,
+                      'history_id' => (int)$entry->attribute( 'id' ), 'fingerprint' => $after, 'first_publish' => !$rows['published'],
+                      'diff' => $diff, 'effects' => $effects );
+    }
+
     // ------------------------------------------------------------------ undo, redo, revert
 
     /**
@@ -961,6 +1126,9 @@ class expLayoutsCoreSpecService
         foreach ( expLayoutsCoreSpecHistory::fetchByIdentifier( $identifier, 200 ) as $row )
         {
             $operation = (string)$row->attribute( 'operation' );
+            // nothing before a publish is undone: the draft it changed went live and is gone
+            if ( $operation === 'publish' )
+                return null;
             if ( strpos( $operation, 'rule.' ) === 0 || $operation === 'undo' || (int)$row->attribute( 'reverted_by' ) > 0 )
                 continue;
             return $row;
@@ -978,6 +1146,8 @@ class expLayoutsCoreSpecService
             $operation = (string)$row->attribute( 'operation' );
             if ( strpos( $operation, 'rule.' ) === 0 )
                 continue;
+            if ( $operation === 'publish' )
+                return null;
             if ( $operation === 'undo' && (int)$row->attribute( 'reverted_by' ) === 0 )
                 return $row;
             if ( $operation !== 'undo' )
@@ -1026,6 +1196,12 @@ class expLayoutsCoreSpecService
             return self::fail( 'nothing_to_undo', $operation === 'redo' ? 'There is nothing to redo.' : ( $operation === 'undo' ? 'There is nothing to undo.' : 'The layout "' . $identifier . '" has no history entry ' . (int)$historyId . '.' ) );
         if ( (int)$entry->attribute( 'reverted_by' ) > 0 )
             return self::fail( 'nothing_to_undo', 'This change was undone already (by history entry ' . (int)$entry->attribute( 'reverted_by' ) . ').' );
+        if ( (string)$entry->attribute( 'operation' ) === 'publish' )
+            return self::fail( 'nothing_to_undo', 'A publish is not undone here; change the draft and publish again.' );
+        if ( strpos( (string)$entry->attribute( 'operation' ), 'rule.' ) !== 0 )
+            foreach ( expLayoutsCoreSpecHistory::fetchByIdentifier( $identifier, 200 ) as $row )
+                if ( (string)$row->attribute( 'operation' ) === 'publish' && (int)$row->attribute( 'id' ) > (int)$entry->attribute( 'id' ) )
+                    return self::fail( 'nothing_to_undo', 'The layout was published after this change (history entry ' . (int)$row->attribute( 'id' ) . '); change the draft instead.' );
 
         $rows = $this->resolve( $identifier );
         if ( $rows )

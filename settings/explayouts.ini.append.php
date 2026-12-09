@@ -35,5 +35,12 @@ MaxParameterBytes=65536
 MaxCollectionItems=100
 # History entries kept per layout (the oldest go first).
 HistoryLimit=200
+# The channels that may publish a draft through the service (publish(); the console's exp:layouts:publish, tron's
+# layouts_publish). The user needs explayouts_ui_api/edit, as for publishing in the layout editor. Leave a channel
+# out to keep publishing in the editor only for it; empty the list to allow it nowhere but the editor.
+PublishChannels[]
+PublishChannels[]=cli
+PublishChannels[]=tron
+PublishChannels[]=api
 
 */ ?>
