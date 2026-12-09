@@ -15,7 +15,7 @@
  */
 
 $classes = dirname( __DIR__ ) . '/classes/';
-foreach ( array( 'explayoutscorespecsanitizer', 'explayoutscorecontentfields', 'explayoutscorecontentservice' ) as $file )
+foreach ( array( 'explayoutscorespecsanitizer', 'explayoutscorecontentfields', 'explayoutscorecontentservice', 'explayoutscoresitespecxmltext' ) as $file )
     require_once $classes . $file . '.php';
 
 $GLOBALS['contentTestFailures'] = 0;
@@ -165,6 +165,23 @@ if ( !function_exists( 'contentCheck' ) )
         contentCheck( !$r['ok'] && $r['error']['code'] === 'not_found', 'another user\'s unpublished draft answers like missing', $r );
         $r = $nobody->publish( array( 'remote_id' => 'site-spec:hidden' ) );
         contentCheck( !$r['ok'] && $r['error']['code'] === 'access_denied', 'and is not published by them', $r );
+
+        // ---- rich text: HTML in, cleaned, stored as the internal XML, read back as HTML
+        if ( class_exists( 'expLayoutsCoreSiteSpecXmlText' ) )
+        {
+            $rich = array( 'remote_id' => 'site-spec:about', 'fields' => array( 'short_description' => '<p>We grow <strong>vegetables</strong>.</p><script>x()</script>' ) );
+            $r = $service->put( $rich, array( 'dry_run' => true ) );
+            contentCheck( $r['ok'] && $r['action'] === 'updated', 'a rich text dry run', $r );
+            $r = $service->put( $rich );
+            contentCheck( $r['ok'] && $r['action'] === 'updated', 'rich text written to a draft', $r );
+            $back = $service->read( array( 'remote_id' => 'site-spec:about' ) );
+            $html = isset( $back['fields']['short_description'] ) ? $back['fields']['short_description'] : '';
+            contentCheck( strpos( $html, '<strong>vegetables</strong>' ) !== false && stripos( $html, 'script' ) === false, 'read back as HTML, the script gone', $html );
+            $r = $service->put( $rich );
+            contentCheck( $r['ok'] && $r['action'] === 'unchanged', 'the same rich text again changes nothing', $r );
+        }
+        else
+            echo "  rich text not checked: expLayoutsCoreSiteSpecXmlText is not there\n";
 
         // ---- a trusted service (the console's shell account)
         $shell = new expLayoutsCoreContentService( array( 'trusted' => true, 'channel' => 'cli' ) );
