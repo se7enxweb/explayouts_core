@@ -37,6 +37,7 @@ class expLayoutsCoreSpecCatalog
         'MaxCollectionItems' => 100,
         'AllowRawHtml' => 'disabled',
         'HistoryLimit' => 200,
+        'PublishChannels' => array( 'cli', 'tron', 'api' ),
     );
 
     /** Rule target and condition types when the resolver does not list its own. */

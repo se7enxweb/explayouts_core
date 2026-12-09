@@ -16,4 +16,5 @@ require_once $classes . 'explayoutscorespecformat.php';
 require_once $classes . 'explayoutscorespecschema.php';
 require_once $classes . 'explayoutscorespecsanitizer.php';
 require_once $classes . 'explayoutscorespecvalidator.php';
+require_once $classes . 'explayoutscorespecdiff.php';
 require_once __DIR__ . '/lib/speccatalogfixture.php';

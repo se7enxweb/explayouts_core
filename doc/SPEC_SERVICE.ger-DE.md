@@ -18,8 +18,13 @@ optionale Schichten über demselben Dienst; abgeschaltet ändert sich sonst nich
 
 - **Nur Entwürfe.** Jede Änderung wird in den Entwurf eines Layouts geschrieben (aus dem veröffentlichten Layout
   erstellt, wenn es keinen gibt). Eine veröffentlichte Zeile wird nie geschrieben; ein veröffentlichtes geteiltes
-  Layout und jede Seite, die ein Layout zeigt, bleiben, wie sie sind. Veröffentlicht wird von einer Person im
-  Layout-Editor.
+  Layout und jede Seite, die ein Layout zeigt, bleiben, wie sie sind. Veröffentlichen ist ein eigener, ausdrücklicher
+  Schritt: eine Person im Layout-Editor oder `publish()` (`exp:layouts:publish`, tron: `layouts_publish`) mit
+  derselben Richtlinie, die der Editor verlangt, und nur über die Kanäle aus `[SpecSettings] PublishChannels[]`.
+- **Erst sehen, dann schreiben.** Jeder Probelauf antwortet mit einem `diff` (`expLayoutsCoreSpecDiff`): Layoutfelder,
+  Zonen und Block für Block, was hinzukäme, entfiele oder sich änderte; eine geschriebene Änderung antwortet ebenso.
+  Ein Probelauf von `publish()` zeigt, was live ginge, die Auswirkungen und den Fingerabdruck des Entwurfs, an den
+  `base_fingerprint` die Veröffentlichung bindet: live geht nur der geprüfte Entwurf.
 - **Richtlinien.** Lesen braucht `explayouts_ui_api/read`, Ändern `explayouts_ui_api/edit` - dieselben Funktionen,
   die die JSON-API des Layout-Editors prüft -, für den Benutzer, als der der Dienst läuft (standardmäßig der aktuelle).
   Ablehnungen werden protokolliert (`data.explayouts_core.spec.denied`).
@@ -76,6 +81,7 @@ jedem Konsolenbefehl. Jeder Befehl kennt `--json`. Rückgabewerte: 0 erledigt, 1
 | `exp:layouts:apply <Layout> <spec.json\|-> [--dry-run] [--base=<Fingerabdruck>] [--key=<Schlüssel>]` | wendet eine Spec auf den Entwurf an |
 | `exp:layouts:apply --create <spec.json\|->` | legt ein Layout als Entwurf an |
 | `exp:layouts:draft <Layout>` | erstellt den Entwurf eines veröffentlichten Layouts |
+| `exp:layouts:publish <Layout> [--dry-run] [--base=<Fingerabdruck>] [--key=<Schlüssel>]` | veröffentlicht den Entwurf (ein Probelauf zeigt vorher, was live geht) |
 | `exp:layouts:block add\|update\|collection <Layout> <Pfad> <json\|->` | ein Block (Pfade siehe SPEC.ger-DE.md) |
 | `exp:layouts:block move <Layout> <von> <nach>`, `exp:layouts:block remove <Layout> <Pfad>` | |
 | `exp:layouts:rule list <Layout>`, `exp:layouts:rule set <Layout> <rule.json\|-> [--live]` | Regeln |
@@ -102,6 +108,9 @@ if ( !$result['ok'] )
     echo $result['error']['code'], ': ', $result['error']['message'];
 ```
 
+`putSpec( $spec )` wendet eine Spec auf das Layout an, das sie nennt (`layout.identifier`), oder legt es an.
+Eine Veröffentlichung ist eine Grenze im Verlauf: nichts davor wird rückgängig gemacht (`nothing_to_undo`).
+
 Die vollständige Liste der Methoden, Optionen, Rückgabewerte und Fehlercodes steht in
 [SPEC_SERVICE.md](SPEC_SERVICE.md#php); die Namen sind in beiden Sprachen dieselben.
 
@@ -110,7 +119,7 @@ Die vollständige Liste der Methoden, Optionen, Rückgabewerte und Fehlercodes s
 `explayouts.ini`, `[SpecSettings]`: `AllowedGroups[]` (site, mail), `RawHtmlParameters[]` (html/content),
 `AllowRawHtml` (disabled), `RichTextParameters[]` (rich_text/content), `UrlParameterNames[]`, `MaxSpecBytes`
 (1048576), `MaxBlocksPerApply` (200), `MaxDepth` (4), `MaxParameterBytes` (65536), `MaxCollectionItems` (100),
-`HistoryLimit` (200). Bedeutung siehe [SPEC_SERVICE.md](SPEC_SERVICE.md#settings).
+`HistoryLimit` (200), `PublishChannels[]` (cli, tron, api; leer: nur der Editor veröffentlicht). Bedeutung siehe [SPEC_SERVICE.md](SPEC_SERVICE.md#settings).
 
 ---
 

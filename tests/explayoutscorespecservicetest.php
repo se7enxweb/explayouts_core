@@ -19,7 +19,7 @@
 $specClasses = dirname( __DIR__ ) . '/classes/';
 foreach ( array( 'explayoutscorezoneservice', 'explayoutscorespecformat', 'explayoutscorespecschema', 'explayoutscorespecsanitizer', 'explayoutscorespecvalidator',
                  'explayoutscorespeccatalog', 'explayoutscorespecwriter', 'explayoutscorespechistory', 'explayoutscorespectables',
-                 'explayoutscorespecservice' ) as $file )
+                 'explayoutscorespecservice', 'explayoutscorespecdiff' ) as $file )
     require_once $specClasses . $file . '.php';
 
 $GLOBALS['specTestFailures'] = 0;
@@ -568,6 +568,45 @@ if ( !function_exists( 'specTestDatabase' ) )
         $statuses = $db->arrayQuery( 'SELECT COUNT(*) AS n FROM explayouts_layout WHERE status = 2' );
         specCheck( (int)$statuses[0]['n'] === 4, 'four published layouts (three made at the start, winter)', $statuses );
 
+        // ---- publish: the explicit second step; a dry run shows what goes live, the reviewed fingerprint is published
+        $ini->setVariable( 'SpecSettings', 'PublishChannels', array( 'cli' ) );
+        $r = $editor->publish( 'spring' );
+        specCheck( !$r['ok'] && $r['error']['code'] === 'publish_not_allowed', 'a channel not in PublishChannels[] does not publish', $r );
+        $ini->setVariable( 'SpecSettings', 'PublishChannels', array( 'test', 'test2' ) );
+        $r = $reader->publish( 'spring' );
+        specCheck( !$r['ok'] && $r['error']['code'] === 'access_denied', 'read only: publish is access_denied', $r );
+        $r = $editor->applySpec( 'spring', specTestSpec( array( 'main' => array( 'blocks' => array( array( 'type' => 'title', 'parameters' => array( 'title' => 'Published title' ) ) ) ) ) ) );
+        specCheck( $r['ok'] && isset( $r['diff']['summary'] ), 'a change answers with its diff', $r );
+        $reviewed = $editor->getLayout( 'spring', 'draft' );
+        $publishedBefore = specTestPublishedFingerprints();
+        $r = $editor->publish( 'spring', array( 'dry_run' => true ) );
+        specCheck( $r['ok'] && !empty( $r['dry_run'] ) && $r['fingerprint'] === $reviewed['fingerprint'] && $r['diff']['changed'] && $r['effects'], 'a publish dry run shows what goes live', $r );
+        specCheck( specTestPublishedFingerprints() === $publishedBefore && expLayoutsLayout::fetchByIdentifier( 'spring', 1 ), 'the dry run published nothing' );
+        $r = $editor->publish( 'spring', array( 'base_fingerprint' => 'not-the-draft' ) );
+        specCheck( !$r['ok'] && $r['error']['code'] === 'conflict', 'a draft other than the reviewed one is not published', $r );
+        specCheck( specTestPublishedFingerprints() === $publishedBefore, 'the refused publish published nothing' );
+        $r = $editor->publish( 'spring', array( 'base_fingerprint' => $reviewed['fingerprint'], 'idempotency_key' => 'publish-1' ) );
+        specCheck( $r['ok'] && empty( $r['dry_run'] ) && $r['history_id'] > 0, 'the reviewed draft is published', $r );
+        $publishedFingerprint = isset( $r['fingerprint'] ) ? $r['fingerprint'] : '';
+        specCheck( !expLayoutsLayout::fetchByIdentifier( 'spring', 1 ), 'no draft is left' );
+        $live = $editor->getLayout( 'spring', 'published' );
+        specCheck( $live['ok'] && $live['spec']['zones']['main']['blocks'][0]['parameters']['title'] === 'Published title', 'the published layout holds the draft', $live );
+        specCheck( $live['fingerprint'] === $publishedFingerprint, 'the answer has the fingerprint of the published layout' );
+        $r = $editor->publish( 'spring', array( 'base_fingerprint' => $reviewed['fingerprint'], 'idempotency_key' => 'publish-1' ) );
+        specCheck( $r['ok'] && !empty( $r['replayed'] ), 'the same publish again with its key is replayed', $r );
+        $r = $editor->publish( 'spring', array( 'base_fingerprint' => $publishedFingerprint ) );
+        specCheck( $r['ok'] && !empty( $r['unchanged'] ), 'publishing what is live already changes nothing', $r );
+        $r = $editor->publish( 'spring' );
+        specCheck( !$r['ok'] && $r['error']['code'] === 'no_draft', 'without a draft there is nothing to publish', $r );
+        $r = $editor->undo( 'spring' );
+        specCheck( !$r['ok'] && $r['error']['code'] === 'nothing_to_undo', 'nothing before a publish is undone', $r );
+        $r = $editor->publish( 'admin_bar', array( 'dry_run' => true ) );
+        specCheck( !$r['ok'] && $r['error']['code'] === 'group_not_allowed', 'an admin layout is not published through the service', $r );
+        $r = $editor->putSpec( specTestSpec( array( 'main' => array( 'blocks' => array() ) ), array( 'identifier' => 'spring' ) ), array( 'dry_run' => true ) );
+        specCheck( $r['ok'] && !empty( $r['dry_run'] ) && empty( $r['create'] ) && $r['layout'] === 'spring', 'putSpec applies to the layout the spec names', $r );
+        $r = $editor->putSpec( specTestSpec( array(), array( 'identifier' => 'summer', 'type' => 'spec_test', 'name' => 'Summer' ) ), array( 'dry_run' => true ) );
+        specCheck( $r['ok'] && !empty( $r['create'] ) && $r['diff']['layout'], 'putSpec creates a layout that is not there', $r );
+
         // ---- the history rows say who and how
         $rows = expLayoutsCoreSpecHistory::fetchByIdentifier( 'spring', 1000 );
         $channels = array_unique( array_map( function ( $row ) { return (string)$row->attribute( 'channel' ); }, $rows ) );
@@ -610,7 +649,7 @@ foreach ( $engines as $engine )
         }
         $config['file'] = __DIR__ . '/var-spec-' . getmypid() . '.sqlite';
         $cleanup = function () use ( $config ) {
-            foreach ( array( '', '-wal', '-shm', '-journal' ) as $suffix )
+            foreach ( array( '', '-wal', '-shm', '-journal', '.writer-lock', '.writer-queue' ) as $suffix )
                 if ( is_file( $config['file'] . $suffix ) )
                     unlink( $config['file'] . $suffix );
         };
