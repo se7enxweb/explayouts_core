@@ -19,3 +19,9 @@ require_once $classes . 'explayoutscorespecvalidator.php';
 require_once $classes . 'explayoutscorespecdiff.php';
 require_once $classes . 'explayoutscorecontentfields.php';
 require_once __DIR__ . '/lib/speccatalogfixture.php';
+require_once $classes . 'explayoutscoresitespecxmltext.php';
+// The site spec classes that need no database (format, validator; the rich text converter above).
+require_once $classes . 'explayoutscorespeccatalog.php';
+require_once $classes . 'explayoutscoresitespecformat.php';
+require_once $classes . 'explayoutscoresitespecvalidator.php';
+require_once __DIR__ . '/lib/sitespeccatalogfixture.php';

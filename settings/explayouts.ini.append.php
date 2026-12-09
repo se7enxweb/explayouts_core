@@ -43,4 +43,19 @@ PublishChannels[]=cli
 PublishChannels[]=tron
 PublishChannels[]=api
 
+# The site spec service of explayouts_core (expLayoutsCoreSiteSpecService; exp:layouts:spec, the installers): a
+# content tree, layouts, rules and site settings from one file. doc/SITE_SPEC.md describes every setting.
+[SiteSpecSettings]
+# Content classes a site spec may not create or change: accounts are made through the user administration.
+DeniedClasses[]
+DeniedClasses[]=user
+DeniedClasses[]=user_group
+# Limits of one spec.
+MaxSpecBytes=4194304
+MaxItems=1000
+MaxDepth=10
+MaxFieldBytes=262144
+MaxLayouts=50
+MaxRules=200
+
 */ ?>
