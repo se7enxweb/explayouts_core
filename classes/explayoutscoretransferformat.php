@@ -8,7 +8,8 @@
  *
  *   manifest.json    format, format_version, created, generator, source,
  *                    selection, locale, counts, files (sha256 and bytes of each)
- *   layouts.json     { "layouts": [ layout, ... ] }
+ *   layouts.json     { "layouts": [ layout, ... ] }; version 2: a layout has "main_language", a block "translations"
+ *                    ({ "<language>": { "<name>": { "value", "source_hash", "outdated" } } })
  *   rules.json       { "rules": [ rule, ... ] }
  *   references.json  { "node": { "<id>": { "remote_id", "path" } },
  *                      "object": { "<id>": { "remote_id" } } }
@@ -20,8 +21,14 @@ class expLayoutsCoreTransferFormat
 {
     const FORMAT = 'exponential-layouts-transfer';
 
-    /** The version this code writes; it reads every version from 1 up to this one. */
-    const VERSION = 1;
+    /**
+     * The version this code writes; it reads every version from 1 up to this one. Version 2 adds "main_language" to a
+     * layout and "translations" to a block.
+     */
+    const VERSION = 2;
+
+    /** A language code in a file. */
+    const LANGUAGE_PATTERN = '/^[A-Za-z0-9@_-]{1,20}$/D';
 
     const MANIFEST = 'manifest.json';
 
@@ -54,7 +61,7 @@ class expLayoutsCoreTransferFormat
     public static function counts( array $documents )
     {
         $counts = array( 'layouts' => 0, 'shared_layouts' => 0, 'drafts' => 0, 'zones' => 0, 'linked_zones' => 0,
-                         'blocks' => 0, 'parameters' => 0, 'collections' => 0, 'items' => 0, 'queries' => 0,
+                         'blocks' => 0, 'parameters' => 0, 'translations' => 0, 'collections' => 0, 'items' => 0, 'queries' => 0,
                          'rules' => 0, 'targets' => 0, 'conditions' => 0, 'node_references' => 0, 'object_references' => 0 );
 
         $layouts = isset( $documents['layouts.json']['layouts'] ) && is_array( $documents['layouts.json']['layouts'] ) ? $documents['layouts.json']['layouts'] : array();
@@ -95,6 +102,8 @@ class expLayoutsCoreTransferFormat
         {
             $counts['blocks']++;
             $counts['parameters'] += isset( $block['parameters'] ) ? count( (array)$block['parameters'] ) : 0;
+            foreach ( isset( $block['translations'] ) && is_array( $block['translations'] ) ? $block['translations'] : array() as $fields )
+                $counts['translations'] += is_array( $fields ) ? count( $fields ) : 0;
             foreach ( isset( $block['collections'] ) ? (array)$block['collections'] : array() as $collection )
             {
                 $counts['collections']++;
@@ -344,6 +353,8 @@ class expLayoutsCoreTransferFormat
             foreach ( array( 'name', 'layout_type' ) as $key )
                 if ( !isset( $layout[$key] ) || !is_string( $layout[$key] ) )
                     $errors[] = $where . ': "' . $key . '" must be a string.';
+            if ( isset( $layout['main_language'] ) && ( !is_string( $layout['main_language'] ) || !preg_match( self::LANGUAGE_PATTERN, $layout['main_language'] ) ) )
+                $errors[] = $where . ': "main_language" must be a language code.';
             if ( !isset( $layout['shared'] ) || !is_bool( $layout['shared'] ) )
                 $errors[] = $where . ': "shared" must be true or false.';
             if ( !isset( $layout['status'] ) || !in_array( $layout['status'], array( 'published', 'draft' ), true ) )
@@ -479,6 +490,8 @@ class expLayoutsCoreTransferFormat
                 foreach ( $block['parameters'] as $name => $value )
                     if ( !is_string( $name ) && !is_int( $name ) || ( $value !== null && !is_scalar( $value ) ) )
                         $errors[] = $here . ': parameter values must be text.';
+            if ( isset( $block['translations'] ) )
+                self::validateTranslations( $block['translations'], $here, $errors );
             foreach ( isset( $block['collections'] ) && is_array( $block['collections'] ) ? $block['collections'] : array() as $collection )
             {
                 if ( !is_array( $collection ) || !isset( $collection['items'] ) || !is_array( $collection['items'] ) )
@@ -495,6 +508,31 @@ class expLayoutsCoreTransferFormat
             }
             if ( isset( $block['children'] ) && is_array( $block['children'] ) )
                 self::validateBlocks( $block['children'], $here, $errors, $depth + 1 );
+        }
+    }
+
+    /**
+     * "translations" of a block: language code => parameter name => array( value, source_hash, outdated ).
+     */
+    protected static function validateTranslations( $translations, $here, array &$errors )
+    {
+        if ( !is_array( $translations ) )
+        {
+            $errors[] = $here . ': "translations" must be an object.';
+            return;
+        }
+        foreach ( $translations as $language => $fields )
+        {
+            if ( !preg_match( self::LANGUAGE_PATTERN, (string)$language ) || !is_array( $fields ) )
+            {
+                $errors[] = $here . ': "translations" needs language codes with an object each.';
+                continue;
+            }
+            foreach ( $fields as $name => $entry )
+                if ( (string)$name === '' || !is_array( $entry )
+                     || ( isset( $entry['value'] ) && !is_scalar( $entry['value'] ) ) || ( isset( $entry['source_hash'] ) && !is_scalar( $entry['source_hash'] ) )
+                     || strlen( (string)$name ) > 255 || ( isset( $entry['source_hash'] ) && strlen( (string)$entry['source_hash'] ) > 40 ) )
+                    $errors[] = $here . ': a translation in "' . $language . '" needs a name of at most 255 bytes and an object with a value and a hash of at most 40 bytes.';
         }
     }
 

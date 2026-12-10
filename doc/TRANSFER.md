@@ -16,7 +16,7 @@ with a warning.
 | Key | Meaning |
 |-----|---------|
 | `format` | Always `exponential-layouts-transfer` |
-| `format_version` | `1`. A reader refuses a version above the one it knows (`expLayoutsCoreTransferFormat::VERSION`) before it reads anything else |
+| `format_version` | `1` or `2` (see Format version 2). A reader refuses a version above the one it knows (`expLayoutsCoreTransferFormat::VERSION`) before it reads anything else |
 | `created` | ISO 8601 time of the export (UTC) |
 | `generator` | `name` (`explayouts_core`) and `version` of the extension that wrote it |
 | `source` | `site_name`, `site_url`, `exponential_version`, `database` of the exporting installation |
@@ -127,3 +127,24 @@ Tests
 The PHPUnit tests carry their metadata both as docblock annotations and as attributes: they run under PHPUnit 9, the
 last PHPUnit for PHP 8.0, as under PHPUnit 10 and later. The configuration names no cache directory, so PHPUnit 9 reads
 it without a warning.
+
+Format version 2
+----------------
+
+The code writes version 2 and reads every version from 1 up to 2. A file of a newer version is refused.
+
+Version 2 adds two things to `layouts.json`:
+
+- `main_language` on a layout: the language code of the stored block parameter values.
+- `translations` on a block: `{ "<language>": { "<parameter>": { "value", "source_hash", "outdated" } } }`. A text field of a list parameter is named `<parameter>.<field>`, for example `items.title`. `counts` of the manifest gains `translations`.
+
+A language code matches `[A-Za-z0-9@_-]{1,20}`; anything else makes the file invalid.
+
+## Importing
+
+- A version 1 file has neither; the layout then keeps (or, when new, gets) the main language of the site and has no translations. It is not shown as different for that reason in the dry-run.
+- **Overwrite** and **copy** replace the blocks of the target layout with those of the file, and with the blocks their translations. Overwriting or copying from a version 1 file therefore drops the translations the existing layout had, because the file has none to put back.
+- A language in the file that the site has no content language for is imported all the same and is reported as `unknown_languages` in the import report (a warning in the transfer service result). Such translations are kept; they are not shown until the language exists.
+- Translations are written through `expLayoutsTranslationTransfer` of `explayouts`, in the same transaction as the rest of the import.
+
+The older `expLayoutsExporter` / `expLayoutsImporter` JSON of `explayouts` follows the same rule: version 2 carries `main_language` and `translations`, versions 1 and 2 are read, and the layout editor's export (`"version": 2`) is read as well.
