@@ -92,7 +92,7 @@ class expLayoutsCoreTransferImporter extends expLayoutsCoreLayoutService
         $this->refs = isset( $archive['references.json'] ) ? $archive['references.json'] : array();
         $this->report = array( 'ok' => false, 'errors' => array(), 'warnings' => array(), 'written' => array(),
                                'affected_layouts' => array(), 'affected_rules' => array(), 'cache_entries_removed' => 0,
-                               'page_cache_purged' => false );
+                               'page_cache_purged' => false, 'unknown_languages' => array() );
         $this->affectedLayouts = array();
         $this->affectedRules = array();
 
@@ -141,6 +141,7 @@ class expLayoutsCoreTransferImporter extends expLayoutsCoreLayoutService
                 $db->rollback();
             $this->report['errors'][] = $e->getMessage();
             $this->report['written'] = array();
+            $this->report['unknown_languages'] = array();
             $this->affectedLayouts = array();
             $this->affectedRules = array();
         }
@@ -148,6 +149,9 @@ class expLayoutsCoreTransferImporter extends expLayoutsCoreLayoutService
 
         $this->report['affected_layouts'] = array_values( array_unique( $this->affectedLayouts ) );
         $this->report['affected_rules'] = array_values( array_unique( $this->affectedRules ) );
+        if ( $this->report['ok'] && $this->report['unknown_languages'] )
+            $this->report['warnings'][] = 'The file has text in languages this installation has no content language for; it was imported and kept: '
+                . implode( ', ', $this->report['unknown_languages'] ) . '.';
         if ( $this->report['ok'] )
         {
             $this->report['cache_entries_removed'] = self::clearResolverCacheFor( $this->report['affected_layouts'], $this->report['affected_rules'] );
@@ -300,6 +304,8 @@ class expLayoutsCoreTransferImporter extends expLayoutsCoreLayoutService
         $layout->setAttribute( 'name', (string)$document['name'] . $nameSuffix );
         $layout->setAttribute( 'layout_type', (string)$document['layout_type'] );
         $layout->setAttribute( 'shared', !empty( $document['shared'] ) ? 1 : 0 );
+        // The main language the file names; a file of version 1 names none and leaves the layout's (a new layout has the site's).
+        expLayoutsTranslationTransfer::applyMainLanguage( $layout, $document, $this->report['unknown_languages'] );
         $layout->setAttribute( 'modified', time() );
         if ( !(int)$layout->attribute( 'created' ) )
             $layout->setAttribute( 'created', time() );
@@ -374,6 +380,9 @@ class expLayoutsCoreTransferImporter extends expLayoutsCoreLayoutService
             $parameter = new expLayoutsBlockParameter( array( 'block_id' => $blockId, 'name' => (string)$name, 'value' => $value === null ? null : (string)$value ) );
             $parameter->store();
         }
+
+        if ( isset( $data['translations'] ) )
+            expLayoutsTranslationTransfer::importBlock( $blockId, $data['translations'], $this->report['unknown_languages'] );
 
         foreach ( isset( $data['collections'] ) ? $data['collections'] : array() as $collectionData )
         {

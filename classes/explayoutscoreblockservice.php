@@ -182,7 +182,7 @@ class expLayoutsCoreBlockService
 
     /**
      * Copies what a block owns besides its children onto another block:
-     * parameters, then every collection with offset, limit, items and query.
+     * parameters, their translations, then every collection with offset, limit, items and query.
      * The new collections take the status of the target block.
      */
     public function copyData( expLayoutsBlock $source, expLayoutsBlock $target )
@@ -192,6 +192,9 @@ class expLayoutsCoreBlockService
 
         foreach ( expLayoutsBlockParameter::fetchByBlock( $sourceId ) as $param )
             expLayoutsBlockParameter::set( $targetId, (string)$param->attribute( 'name' ), (string)$param->attribute( 'value' ) );
+
+        // Translation rows follow the block, so a draft never shares them with the published layout.
+        expLayoutsBlockParameterTranslation::copyByBlock( $sourceId, $targetId );
 
         foreach ( $this->collectionsOf( $sourceId ) as $collection )
         {

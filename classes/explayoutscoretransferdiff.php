@@ -68,12 +68,16 @@ class expLayoutsCoreTransferDiff
         }
         ksort( $zones );
 
-        return array(
+        $canonical = array(
             'name' => (string)$layout['name'],
             'layout_type' => (string)$layout['layout_type'],
             'shared' => (bool)$layout['shared'],
             'zones' => $zones,
         );
+        // Only when the file names one: a file of version 1 has none and is not different for that.
+        if ( isset( $layout['main_language'] ) )
+            $canonical['main_language'] = (string)$layout['main_language'];
+        return $canonical;
     }
 
     protected static function canonicalBlocks( array $blocks, array $refs )
@@ -120,6 +124,19 @@ class expLayoutsCoreTransferDiff
                 );
             }
 
+            $translations = array();
+            foreach ( isset( $block['translations'] ) && is_array( $block['translations'] ) ? $block['translations'] : array() as $language => $fields )
+            {
+                foreach ( (array)$fields as $name => $entry )
+                    $translations[$language][$name] = array(
+                        'value' => isset( $entry['value'] ) ? (string)$entry['value'] : '',
+                        'source_hash' => isset( $entry['source_hash'] ) ? (string)$entry['source_hash'] : '',
+                        'outdated' => !empty( $entry['outdated'] ),
+                    );
+                ksort( $translations[$language] );
+            }
+            ksort( $translations );
+
             $result[] = array(
                 'definition_identifier' => (string)$block['definition_identifier'],
                 'name' => isset( $block['name'] ) ? (string)$block['name'] : '',
@@ -128,6 +145,7 @@ class expLayoutsCoreTransferDiff
                 'position' => isset( $block['position'] ) ? (int)$block['position'] : 0,
                 'placeholder' => isset( $block['placeholder'] ) ? (string)$block['placeholder'] : '',
                 'parameters' => $parameters,
+                'translations' => $translations,
                 'collections' => $collections,
                 'children' => self::canonicalBlocks( isset( $block['children'] ) ? $block['children'] : array(), $refs ),
             );
@@ -269,6 +287,9 @@ class expLayoutsCoreTransferDiff
                 $item['target_id'] = isset( $existing['id'] ) ? (int)$existing['id'] : null;
                 $mine = self::canonicalLayout( $layout, $archiveRefs );
                 $theirs = self::canonicalLayout( $existing, $targetRefs );
+                // A file without a main language (version 1) keeps the layout's own.
+                if ( !isset( $mine['main_language'] ) )
+                    unset( $theirs['main_language'] );
                 if ( $mine === $theirs )
                     $item['state'] = self::STATE_IDENTICAL;
                 else
