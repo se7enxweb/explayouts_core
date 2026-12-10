@@ -282,6 +282,10 @@ class expLayoutsCoreLayoutService
 
         $this->clearLayoutContent( $layout );
         $layout->remove();
+
+        // Rules waiting for a layout that is gone for good must not go live with a later layout of the same identifier.
+        if ( class_exists( 'expLayoutsPublishHooks' ) && method_exists( 'expLayoutsPublishHooks', 'deleted' ) )
+            expLayoutsPublishHooks::deleted( $layout );
         return true;
     }
 
