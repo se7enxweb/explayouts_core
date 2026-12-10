@@ -168,6 +168,7 @@ class expLayoutsCoreLayoutService
         $published->setAttribute( 'name', (string)$draft->attribute( 'name' ) );
         $published->setAttribute( 'layout_type', (string)$draft->attribute( 'layout_type' ) );
         $published->setAttribute( 'shared', (int)$draft->attribute( 'shared' ) );
+        $published->setAttribute( 'main_language_code', (string)$draft->attribute( 'main_language_code' ) );
         $published->setAttribute( 'status', 2 );
         $published->setAttribute( 'modified', time() );
         $published->store();
@@ -176,6 +177,8 @@ class expLayoutsCoreLayoutService
         $this->copyLayoutContent( $draft, $published );
 
         $this->delete( (int)$draft->attribute( 'id' ) );
+
+        expLayoutsPublishHooks::published( $published );
 
         return $published;
     }
@@ -198,6 +201,7 @@ class expLayoutsCoreLayoutService
         $draft = expLayoutsLayout::create( $identifier, (string)$published->attribute( 'name' ), (string)$published->attribute( 'layout_type' ) );
         $draft->setAttribute( 'status', 1 );
         $draft->setAttribute( 'shared', (int)$published->attribute( 'shared' ) );
+        $draft->setAttribute( 'main_language_code', (string)$published->attribute( 'main_language_code' ) );
         $draft->setAttribute( 'created', (int)$published->attribute( 'created' ) );
         $draft->setAttribute( 'modified', time() );
         $draft->store();
@@ -244,6 +248,9 @@ class expLayoutsCoreLayoutService
             (string)$source->attribute( 'layout_type' ),
             (int)$source->attribute( 'shared' ) === 1
         );
+
+        $copy->setAttribute( 'main_language_code', (string)$source->attribute( 'main_language_code' ) );
+        $copy->store();
 
         $this->copyLayoutContent( $source, $copy, true );
         $this->addMissingTypeZones( $copy );
