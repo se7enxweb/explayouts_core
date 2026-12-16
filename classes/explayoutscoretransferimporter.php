@@ -305,6 +305,7 @@ class expLayoutsCoreTransferImporter extends expLayoutsCoreLayoutService
         $layout->setAttribute( 'layout_type', (string)$document['layout_type'] );
         $layout->setAttribute( 'shared', !empty( $document['shared'] ) ? 1 : 0 );
         // The main language the file names; a file of version 1 names none and leaves the layout's (a new layout has the site's).
+        $this->ensureUnknownLanguages();
         expLayoutsTranslationTransfer::applyMainLanguage( $layout, $document, $this->report['unknown_languages'] );
         $layout->setAttribute( 'modified', time() );
         if ( !(int)$layout->attribute( 'created' ) )
@@ -382,7 +383,10 @@ class expLayoutsCoreTransferImporter extends expLayoutsCoreLayoutService
         }
 
         if ( isset( $data['translations'] ) )
+        {
+            $this->ensureUnknownLanguages();
             expLayoutsTranslationTransfer::importBlock( $blockId, $data['translations'], $this->report['unknown_languages'] );
+        }
 
         foreach ( isset( $data['collections'] ) ? $data['collections'] : array() as $collectionData )
         {
@@ -545,5 +549,15 @@ class expLayoutsCoreTransferImporter extends expLayoutsCoreLayoutService
             }
         }
         return $removed;
+    }
+    /**
+     * The list of languages the site does not have, as a list: a caller that writes layouts without import() (the
+     * layout spec service) starts with a report that has none, and the translation transfer takes it by reference as
+     * an array (TypeError "must be of type array, null given").
+     */
+    protected function ensureUnknownLanguages()
+    {
+        if ( !isset( $this->report['unknown_languages'] ) || !is_array( $this->report['unknown_languages'] ) )
+            $this->report['unknown_languages'] = array();
     }
 }
