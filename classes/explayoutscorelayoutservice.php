@@ -147,6 +147,10 @@ class expLayoutsCoreLayoutService
     {
         $result = $this->publishUncleared( $id );
         $this->clearResolverCache();
+        // the GraphQL API of the kernel (6.0.15) tells webhooks and subscriptions (the event layout.publish) and
+        // expires its response cache; once per publish, also when the API's own publishLayout called this
+        if ( $result && class_exists( 'expGraphQLLayoutsExtension' ) && method_exists( 'expGraphQLLayoutsExtension', 'layoutPublished' ) )
+            expGraphQLLayoutsExtension::layoutPublished( $result );
         return $result;
     }
 
@@ -387,7 +391,7 @@ class expLayoutsCoreLayoutService
             foreach ( $order as $index )
             {
                 foreach ( $blocksByZone[$index] as $block )
-                    $this->copyBlockTree( $block, $newZone, $targetStatus );
+                    $this->copyBlockTree( $block, $newZone, $targetStatus, !$mergeDuplicates );
             }
         }
     }
@@ -411,7 +415,11 @@ class expLayoutsCoreLayoutService
         return $best;
     }
 
-    protected function copyBlockTree( $sourceBlock, $targetZone, $targetStatus )
+    /**
+     * $keepUuid: draft and publish keep the uuids of the blocks (the same
+     * blocks in another row); a layout copy makes blocks of its own.
+     */
+    protected function copyBlockTree( $sourceBlock, $targetZone, $targetStatus, $keepUuid = false )
     {
         return $this->blockService()->copyTree(
             $sourceBlock,
@@ -420,7 +428,8 @@ class expLayoutsCoreLayoutService
             (int)$targetStatus,
             0,
             '',
-            (int)$sourceBlock->attribute( 'position' )
+            (int)$sourceBlock->attribute( 'position' ),
+            $keepUuid
         );
     }
 
