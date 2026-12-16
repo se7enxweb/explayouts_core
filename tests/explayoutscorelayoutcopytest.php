@@ -287,6 +287,39 @@ try
     foreach ( $draftRows['main'] as $zone )
         $total += count( $blockNames( $zone ) );
     check( $total === 3, 'createDraft copies the blocks of every row' );
+
+    // 9. Draft, publish, copy and delete each run in one transaction: none is left open, and a draft whose copy
+    //    fails half way leaves no draft row and no zone row behind.
+    $db = eZDB::instance();
+    check( $db->transactionCounter() === 0, 'no transaction is left open, got ' . $db->transactionCounter() );
+    if ( eZINI::instance()->variable( 'DatabaseSettings', 'Transactions' ) === 'enabled' )
+    {
+        $failing = new class extends expLayoutsCoreLayoutService {
+            protected function copyLayoutContent( $source, $target, $mergeDuplicates = false )
+            {
+                parent::copyLayoutContent( $source, $target, $mergeDuplicates );
+                throw new RuntimeException( 'injected failure' );
+            }
+        };
+        $failingSource = $service->publish( (int)$service->create( 'w_copy_atomic', 'Atomic', 'w_copy_test', false )->attribute( 'id' ) );
+        $thrown = false;
+        try
+        {
+            $failing->createDraft( (int)$failingSource->attribute( 'id' ) );
+        }
+        catch ( RuntimeException $e )
+        {
+            $thrown = $e->getMessage() === 'injected failure';
+        }
+        check( $thrown, 'the failure reaches the caller' );
+        check( $db->transactionCounter() === 0, 'the failed draft leaves no transaction open' );
+        check( !expLayoutsLayout::fetchByIdentifier( 'w_copy_atomic', 1 ), 'the failed draft leaves no draft row' );
+        $orphans = $db->arrayQuery( 'SELECT count(*) AS c FROM explayouts_zone z LEFT JOIN explayouts_layout l ON l.id = z.layout_id WHERE l.id IS NULL' );
+        check( (int)$orphans[0]['c'] === 0, 'the failed draft leaves no zone rows, got ' . (int)$orphans[0]['c'] );
+        check( (bool)expLayoutsLayout::fetchByIdentifier( 'w_copy_atomic', 2 ), 'the published layout is still there' );
+    }
+    else
+        echo "note: [DatabaseSettings] Transactions is not enabled, the rollback checks are skipped\n";
 }
 catch ( Throwable $e )
 {
