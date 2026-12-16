@@ -150,12 +150,20 @@ Consumers of these services in the suite:
 
 See [doc/USAGE.md](doc/USAGE.md) for exhaustive scenarios with the real method signatures for layouts, zones, blocks, collections and mapping rules, CLI bootstrap notes, and the full customization guide covering the settings layer (INI cascade via `explayouts.ini`), the template layer (none here — rendering templates belong to `explayouts` and the UI extensions) and the PHP layer (subclassing services, stable data shapes for `update()` calls).
 
+Translations
+------------
+
+`expLayoutsCoreBlockService::copyData()` copies a block's parameter translations together with its parameters, so draft creation, publishing, layout copies and block duplication all carry them, and the layout service copies the stored main language the same way. After a layout is published, listeners registered with `expLayoutsPublishHooks::addListener()` (from `explayouts`) are called once with the published layout.
+
+The layouts transfer file is version 2: a layout carries `main_language` and a block its `translations`; version 1 files are still read. Overwriting or copying a layout from a version 1 file replaces its blocks and with them their translations. See [doc/TRANSFER.md](doc/TRANSFER.md).
+
 Documentation
 -------------
 
 | Document | Description |
 |----------|-------------|
 | [INSTALL.md](INSTALL.md) | Step-by-step installation: activation, autoloads, sibling extension ordering |
+| [doc/TRANSFER.md](doc/TRANSFER.md) | The layouts transfer file: documents, versions 1 and 2, what an import does with translations |
 | [doc/USAGE.md](doc/USAGE.md) | PHP examples with real signatures for all five services, customization layers |
 | [doc/FAQ.md](doc/FAQ.md) | Answers to the most common questions and problems |
 | [doc/TODO.md](doc/TODO.md) | Known gaps and planned improvements |

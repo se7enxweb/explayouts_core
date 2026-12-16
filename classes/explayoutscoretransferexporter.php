@@ -319,6 +319,7 @@ class expLayoutsCoreTransferExporter
             'identifier' => $identifier,
             'name' => (string)$layout->attribute( 'name' ),
             'layout_type' => (string)$layout->attribute( 'layout_type' ),
+            'main_language' => $layout->mainLanguageCode(),
             'shared' => (int)$layout->attribute( 'shared' ) === 1,
             'status' => $status === self::STATUS_PUBLISHED ? 'published' : 'draft',
             'dependency' => (bool)$dependency,
@@ -392,6 +393,8 @@ class expLayoutsCoreTransferExporter
             );
         }
 
+        $translations = expLayoutsTranslationTransfer::exportBlock( $blockId );
+
         $children = array();
         if ( $depth < 20 )
             foreach ( expLayoutsBlock::fetchChildren( $blockId, (int)$block->attribute( 'status' ) ) as $child )
@@ -406,6 +409,7 @@ class expLayoutsCoreTransferExporter
             'placeholder' => (string)$block->attribute( 'placeholder' ),
             'parameters' => $parameters ? $parameters : new stdClass(),
             'parameter_refs' => $parameterRefs ? $parameterRefs : new stdClass(),
+            'translations' => $translations ? $translations : new stdClass(),
             'collections' => $collections,
             'children' => $children,
         );

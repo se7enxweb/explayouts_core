@@ -69,7 +69,7 @@ class TransferFormatTest extends TestCase
         $read = expLayoutsCoreTransferFormat::readArchive( $path );
         $this->assertTrue( $read['ok'], implode( ' ', $read['errors'] ) );
         $this->assertSame( 'exponential-layouts-transfer', $read['manifest']['format'] );
-        $this->assertSame( 1, $read['manifest']['format_version'] );
+        $this->assertSame( 2, $read['manifest']['format_version'] );
         $this->assertSame( 'example.test', $read['manifest']['source']['site_url'] );
         $this->assertSame( 2, $read['manifest']['counts']['layouts'] );
         $this->assertSame( 1, $read['manifest']['counts']['shared_layouts'] );
@@ -130,6 +130,29 @@ class TransferFormatTest extends TestCase
         $read = expLayoutsCoreTransferFormat::readArchive( $path );
         $this->assertTrue( $read['ok'] );
         $this->assertSame( array( 'An unknown entry was ignored: ../evil.php' ), $read['warnings'] );
+    }
+
+    public function testAVersionOneFileIsStillReadAndVersionTwoTranslationsAreChecked()
+    {
+        $files = expLayoutsCoreTransferFormat::files( self::documents() );
+        $manifest = json_decode( $files['manifest.json'], true );
+        $manifest['format_version'] = 1;
+        $read = expLayoutsCoreTransferFormat::readFiles( array( 'manifest.json' => json_encode( $manifest ) ) + $files );
+        $this->assertTrue( $read['ok'], implode( ' ', $read['errors'] ) );
+
+        $documents = self::documents();
+        $documents['layouts.json']['layouts'][0]['main_language'] = 'ger-DE';
+        $documents['layouts.json']['layouts'][0]['zones'][0]['blocks'][0]['translations'] = array(
+            'eng-GB' => array( 'title' => array( 'value' => 'Hello', 'source_hash' => sha1( 'Hallo' ), 'outdated' => false ) ) );
+        $this->assertSame( array(), expLayoutsCoreTransferFormat::validateDocuments( $documents ) );
+        $files = expLayoutsCoreTransferFormat::files( $documents );
+        $this->assertSame( 1, json_decode( $files['manifest.json'], true )['counts']['translations'] );
+
+        $documents['layouts.json']['layouts'][0]['main_language'] = 'not a code!';
+        $documents['layouts.json']['layouts'][0]['zones'][0]['blocks'][0]['translations'] = array( 'bad code!' => array() );
+        $errors = expLayoutsCoreTransferFormat::validateDocuments( $documents );
+        $this->assertContains( 'layout "header_footer": "main_language" must be a language code.', $errors );
+        $this->assertNotEmpty( preg_grep( '/"translations" needs language codes/', $errors ) );
     }
 
     public function testTheSchemaNamesWhatIsWrong()
