@@ -17,7 +17,8 @@
  */
 
 $specClasses = dirname( __DIR__ ) . '/classes/';
-foreach ( array( 'explayoutscorezoneservice', 'explayoutscorespecformat', 'explayoutscorespecschema', 'explayoutscorespecsanitizer', 'explayoutscorespecvalidator',
+foreach ( array( 'explayoutscorelayoutservice', 'explayoutscoretransferformat', 'explayoutscoretransferreferences', 'explayoutscoretransferdiff',
+                 'explayoutscoretransferimporter', 'explayoutscorezoneservice', 'explayoutscorespecformat', 'explayoutscorespecschema', 'explayoutscorespecsanitizer', 'explayoutscorespecvalidator',
                  'explayoutscorespeccatalog', 'explayoutscorespecwriter', 'explayoutscorespechistory', 'explayoutscorespectables',
                  'explayoutscorespecservice', 'explayoutscorespecdiff' ) as $file )
     require_once $specClasses . $file . '.php';
