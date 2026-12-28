@@ -75,6 +75,7 @@ keeps what it holds.** To empty a zone, list it with `"blocks": []`.
 | `name` | the label the editor shows (plain text) |
 | `view_type` | one of the block type's view types; the first one when left out |
 | `item_view_type` | one of the block type's item view types, or `""` |
+| `display` | visibility, page cache and languages, only when not the default: `config` (`visibility`, `http_cache`, see `doc/USAGE.md` of explayouts), `always_available` (`false`: hidden in languages without a translation), `translatable` (`false`: the main text everywhere). Without `display` a block has the defaults: a spec that leaves out the `display` of a hidden block shows it, and the diff says so |
 | `parameters` | parameter => value (see below) |
 | `collection` | the block's collection (see below); `collections` (a list) for the rare block with more than one |
 | `placeholders` | for a container block (two columns, ...): placeholder => list of blocks |
@@ -125,7 +126,7 @@ a spec could not set.
 |---|---|
 | `type` | `manual` (the items you list) or `dynamic` (a query) |
 | `offset`, `limit` | whole numbers; `limit` at most `[SpecSettings] MaxCollectionItems` (100) |
-| `items` | manual: `{ "node": <node id> }` or `{ "object": <content object id> }`; each must exist and be readable by you |
+| `items` | manual: `{ "node": <node id> }` or `{ "object": <content object id> }`; each must exist and be readable by you. An item may have a `view_type` and a `config` (`visibility`) of its own |
 | `query` | dynamic: `type` is a query type (`exp:layouts:blocks --queries`), `parameters` its parameters; the ones you leave out get their defaults |
 
 ## Paths

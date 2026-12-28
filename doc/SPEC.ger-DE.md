@@ -76,6 +76,7 @@ aufgeführte Zone behält ihren Inhalt.** Um eine Zone zu leeren, führen Sie si
 | `name` | die Beschriftung im Editor (reiner Text) |
 | `view_type` | einer der Ansichtstypen des Blocktyps; ohne Angabe der erste |
 | `item_view_type` | einer der Eintrags-Ansichtstypen des Blocktyps, oder `""` |
+| `display` | Sichtbarkeit, Seiten-Cache und Sprachen, nur wenn nicht Standard: `config` (`visibility`, `http_cache`, siehe `doc/USAGE.md` von explayouts), `always_available` (`false`: in Sprachen ohne Übersetzung ausgeblendet), `translatable` (`false`: überall der Haupttext). Ohne `display` gilt der Standard: eine Spec, die das `display` eines ausgeblendeten Blocks weglässt, zeigt ihn, und der Vergleich nennt es |
 | `parameters` | Parameter => Wert (siehe unten) |
 | `collection` | die Sammlung des Blocks (siehe unten); `collections` (eine Liste) für den seltenen Block mit mehreren |
 | `placeholders` | für einen Container-Block (zwei Spalten, ...): Platzhalter => Liste von Blöcken |
@@ -128,7 +129,7 @@ Editor enthält, die eine Spec nicht setzen könnte.
 |---|---|
 | `type` | `manual` (die aufgeführten Einträge) oder `dynamic` (eine Abfrage) |
 | `offset`, `limit` | Ganzzahlen; `limit` höchstens `[SpecSettings] MaxCollectionItems` (100) |
-| `items` | manuell: `{ "node": <Knoten-ID> }` oder `{ "object": <Objekt-ID> }`; jeder Eintrag muss existieren und für Sie lesbar sein |
+| `items` | manuell: `{ "node": <Knoten-ID> }` oder `{ "object": <Objekt-ID> }`; jeder Eintrag muss existieren und für Sie lesbar sein. Ein Eintrag kann `view_type` und `config` (`visibility`) für sich haben |
 | `query` | dynamisch: `type` ist ein Abfragetyp (`exp:layouts:blocks --queries`), `parameters` seine Parameter; nicht angegebene erhalten ihre Standardwerte |
 
 ## Pfade

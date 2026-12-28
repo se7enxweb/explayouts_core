@@ -16,7 +16,7 @@ with a warning.
 | Key | Meaning |
 |-----|---------|
 | `format` | Always `exponential-layouts-transfer` |
-| `format_version` | `1` or `2` (see Format version 2). A reader refuses a version above the one it knows (`expLayoutsCoreTransferFormat::VERSION`) before it reads anything else |
+| `format_version` | `1`, `2` or `3` (see Format version 2 and 3). A reader refuses a version above the one it knows (`expLayoutsCoreTransferFormat::VERSION`) before it reads anything else |
 | `created` | ISO 8601 time of the export (UTC) |
 | `generator` | `name` (`explayouts_core`) and `version` of the extension that wrote it |
 | `source` | `site_name`, `site_url`, `exponential_version`, `database` of the exporting installation |
@@ -131,7 +131,7 @@ it without a warning.
 Format version 2
 ----------------
 
-The code writes version 2 and reads every version from 1 up to 2. A file of a newer version is refused.
+The code reads every version from 1 up to 3 and writes version 2, or 3 when the file has something only version 3 has a place for. A file of a newer version is refused.
 
 Version 2 adds two things to `layouts.json`:
 
@@ -140,6 +140,18 @@ Version 2 adds two things to `layouts.json`:
 
 A language code matches `[A-Za-z0-9@_-]{1,20}`; anything else makes the file invalid.
 
+Format version 3
+----------------
+
+Version 3 adds the settings of explayouts 1.6 to `layouts.json`, each only when it is not the default:
+
+- on a block: `config` (visibility and page cache, see `doc/USAGE.md` of `explayouts`), `always_available` and `translatable` (`false`).
+- on a collection item: `view_type` and `config` (visibility).
+
+A file is version 3 only when a block or an item has one of them, so an installation without these settings refuses the
+file instead of showing a block that is hidden. `description` on a layout does not raise the version: an older
+installation leaves it out. A file without `description` keeps the description of the layout it overwrites.
+
 ## Importing
 
 - A version 1 file has neither; the layout then keeps (or, when new, gets) the main language of the site and has no translations. It is not shown as different for that reason in the dry-run.
@@ -147,4 +159,4 @@ A language code matches `[A-Za-z0-9@_-]{1,20}`; anything else makes the file inv
 - A language in the file that the site has no content language for is imported all the same and is reported as `unknown_languages` in the import report (a warning in the transfer service result). Such translations are kept; they are not shown until the language exists.
 - Translations are written through `expLayoutsTranslationTransfer` of `explayouts`, in the same transaction as the rest of the import.
 
-The older `expLayoutsExporter` / `expLayoutsImporter` JSON of `explayouts` follows the same rule: version 2 carries `main_language` and `translations`, versions 1 and 2 are read, and the layout editor's export (`"version": 2`) is read as well.
+The older `expLayoutsExporter` / `expLayoutsImporter` JSON of `explayouts` follows the same rule: version 2 carries `main_language` and `translations`, versions 1 and 2 are read, the settings of version 3 are carried without a new version number (an older importer ignores them; what it imports is a draft), and the layout editor's export (`"version": 2`) is read as well.
