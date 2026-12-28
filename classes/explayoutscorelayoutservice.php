@@ -180,9 +180,22 @@ class expLayoutsCoreLayoutService
 
     protected function publishUncleared( $id )
     {
-        return $this->atomically( function () use ( $id ) {
+        // read before the transaction, which has to start with the lock
+        $published = $this->hasHistory() ? $this->loadPublished( (int)$id ) : false;
+        $result = $this->atomically( function () use ( $id, $published ) {
+            if ( $published )
+                expLayoutsHistory::lock( (int)$published->attribute( 'id' ) );
             return $this->publishInTransaction( $id );
         } );
+        if ( $result && $this->hasHistory() )
+            expLayoutsHistory::prune( $result );
+        return $result;
+    }
+
+    /** Whether explayouts keeps the versions a publish replaces (1.6). */
+    protected function hasHistory()
+    {
+        return class_exists( 'expLayoutsHistory' );
     }
 
     protected function publishInTransaction( $id )
@@ -199,6 +212,9 @@ class expLayoutsCoreLayoutService
             $draft->publish();
             return $this->loadPublished( (int)$draft->attribute( 'id' ) );
         }
+
+        if ( $this->hasHistory() )
+            expLayoutsHistory::keep( $published );
 
         $published->setAttribute( 'name', (string)$draft->attribute( 'name' ) );
         $published->setAttribute( 'layout_type', (string)$draft->attribute( 'layout_type' ) );
