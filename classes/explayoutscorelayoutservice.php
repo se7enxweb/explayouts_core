@@ -161,6 +161,8 @@ class expLayoutsCoreLayoutService
                 $layout->setAttribute( $key, $value );
             elseif ( $key === 'shared' )
                 $layout->setAttribute( 'shared', $value ? 1 : 0 );
+            elseif ( $key === 'description' && expLayoutsCoreBlockService::hasExtraFields() )
+                expLayoutsExtraFields::setDescription( $layout, $value );
         }
         $layout->setAttribute( 'modified', time() );
         $layout->store();
@@ -222,6 +224,8 @@ class expLayoutsCoreLayoutService
         $published->setAttribute( 'main_language_code', (string)$draft->attribute( 'main_language_code' ) );
         $published->setAttribute( 'status', 2 );
         $published->setAttribute( 'modified', time() );
+        if ( expLayoutsCoreBlockService::hasExtraFields() )
+            expLayoutsExtraFields::publishDescription( $draft, $published );
         $published->store();
 
         $this->clearLayoutContent( $published );
@@ -262,6 +266,8 @@ class expLayoutsCoreLayoutService
         $draft->setAttribute( 'main_language_code', (string)$published->attribute( 'main_language_code' ) );
         $draft->setAttribute( 'created', (int)$published->attribute( 'created' ) );
         $draft->setAttribute( 'modified', time() );
+        if ( expLayoutsCoreBlockService::hasExtraFields() )
+            expLayoutsExtraFields::setDescription( $draft, expLayoutsExtraFields::description( $published ) );
         $draft->store();
 
         $this->copyLayoutContent( $published, $draft );
@@ -315,6 +321,8 @@ class expLayoutsCoreLayoutService
         );
 
         $copy->setAttribute( 'main_language_code', (string)$source->attribute( 'main_language_code' ) );
+        if ( expLayoutsCoreBlockService::hasExtraFields() )
+            expLayoutsExtraFields::setDescription( $copy, expLayoutsExtraFields::description( $source ) );
         $copy->store();
 
         $this->copyLayoutContent( $source, $copy, true );

@@ -206,4 +206,27 @@ class SpecFormatTest extends TestCase
         $this->assertNotNull( expLayoutsCoreSpecSanitizer::urlProblem( 'https://a.example/ b' ) );
         $this->assertNotNull( expLayoutsCoreSpecSanitizer::urlProblem( " javascript:x" ) );
     }
+
+    public function testDisplaySettingsSurviveBothWaysAndCountInTheFingerprint(): void
+    {
+        $names = array( 'list' => array( 'columns' ), 'title' => array( 'title' ), 'two_columns' => array() );
+        $plain = expLayoutsCoreSpecFormat::fromDocument( self::document(), $names );
+        $this->assertStringNotContainsString( '"display"', json_encode( $plain ), 'nothing is added to a layout without settings' );
+
+        $document = self::document();
+        $config = array( 'visibility' => array( 'visibility_status' => 'hidden' ) );
+        $document['zones'][0]['blocks'][0] += array( 'config' => $config, 'translatable' => false );
+        $document['zones'][0]['blocks'][0]['collections'][0]['items'][1] += array( 'view_type' => 'overlay' );
+        $spec = expLayoutsCoreSpecFormat::fromDocument( $document, $names );
+        $list = $spec['zones']['main']['blocks'][1];
+        $this->assertSame( array( 'config' => $config, 'translatable' => false ), $list['display'] );
+        $this->assertSame( array( array( 'object' => 7, 'view_type' => 'overlay' ), array( 'node' => 43 ) ), $list['collection']['items'] );
+
+        $back = expLayoutsCoreSpecFormat::zoneToDocument( 'main', $spec['zones']['main'], 1 );
+        $block = $back['blocks'][1];
+        $this->assertSame( $config, $block['config'] );
+        $this->assertFalse( $block['translatable'] );
+        $this->assertSame( 'overlay', $block['collections'][0]['items'][0]['view_type'] );
+        $this->assertNotSame( expLayoutsCoreSpecFormat::fingerprint( $document ), expLayoutsCoreSpecFormat::fingerprint( self::document() ) );
+    }
 }

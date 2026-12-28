@@ -200,4 +200,52 @@ class TransferFormatTest extends TestCase
         $this->assertFalse( expLayoutsCoreTransferFormat::parseReference( 'tag:5' ) );
         $this->assertFalse( expLayoutsCoreTransferFormat::parseReference( null ) );
     }
+
+    /** documents() with settings of the list of "home" and of its item */
+    public static function withSettings( array $block, array $item ): array
+    {
+        $documents = self::documents();
+        $list = &$documents['layouts.json']['layouts'][1]['zones'][1]['blocks'][0];
+        $list += $block;
+        $list['collections'][0]['items'][0] += $item;
+        return $documents;
+    }
+
+    public function testAFileWithDisplaySettingsIsVersionThree()
+    {
+        $hidden = array( 'config' => array( 'visibility' => array( 'visibility_status' => 'hidden' ) ) );
+        $child = self::documents();
+        $child['layouts.json']['layouts'][1]['zones'][1]['blocks'][0]['children'][] = $child['layouts.json']['layouts'][0]['zones'][0]['blocks'][0] + $hidden;
+        $described = self::documents();
+        $described['layouts.json']['layouts'][1]['description'] = 'For the summer';
+        foreach ( array(
+            'none' => array( self::documents(), 2 ),
+            'a description, which an older installation leaves out' => array( $described, 2 ),
+            'a hidden block' => array( self::withSettings( $hidden, array() ), 3 ),
+            'a flag' => array( self::withSettings( array( 'translatable' => false ), array() ), 3 ),
+            'an item' => array( self::withSettings( array(), array( 'view_type' => 'overlay' ) ), 3 ),
+            'a nested block' => array( $child, 3 ),
+        ) as $what => list( $documents, $version ) )
+        {
+            $path = $this->dir . '/v' . md5( $what ) . '.zip';
+            $this->assertTrue( expLayoutsCoreTransferFormat::writeArchive( $path, expLayoutsCoreTransferFormat::files( $documents, array() ) ) );
+            $read = expLayoutsCoreTransferFormat::readArchive( $path );
+            $this->assertTrue( $read['ok'], $what . ': ' . implode( ' ', $read['errors'] ) );
+            $this->assertSame( $version, $read['manifest']['format_version'], $what );
+            $this->assertSame( json_encode( $documents['layouts.json'] ), json_encode( $read['documents']['layouts.json'] ), $what );
+        }
+    }
+
+    public function testDisplaySettingsOfTheWrongKindAreRefused()
+    {
+        foreach ( array( array( array( 'config' => 'hidden' ), array(), '"config"' ), array( array( 'always_available' => 'no' ), array(), '"always_available"' ),
+                         array( array(), array( 'view_type' => 5 ), '"view_type"' ) ) as list( $block, $item, $named ) )
+        {
+            $path = $this->dir . '/w' . md5( $named ) . '.zip';
+            expLayoutsCoreTransferFormat::writeArchive( $path, expLayoutsCoreTransferFormat::files( self::withSettings( $block, $item ), array() ) );
+            $read = expLayoutsCoreTransferFormat::readArchive( $path );
+            $this->assertFalse( $read['ok'] );
+            $this->assertStringContainsString( $named, implode( ' ', $read['errors'] ) );
+        }
+    }
 }

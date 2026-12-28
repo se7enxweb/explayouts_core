@@ -194,4 +194,27 @@ class TransferDiffTest extends TestCase
         unlink( "$dir/b.php" );
         rmdir( $dir );
     }
+
+    public function testTheDisplaySettingsAndADescriptionAreChanges()
+    {
+        $source = TransferFormatTest::documents();
+        $source['layouts.json']['layouts'][1]['description'] = 'For the summer';
+        $this->assertSame( 0, expLayoutsCoreTransferDiff::plan( $source, self::elsewhere() )['totals']['changed'], 'an installation without descriptions' );
+        $target = self::elsewhere();
+        $target['layouts.json']['layouts'][1]['description'] = '';
+        $this->assertSame( 1, expLayoutsCoreTransferDiff::plan( $source, $target )['totals']['changed'] );
+
+        $block = array( 'always_available' => false );
+        $item = array( 'view_type' => 'overlay' );
+        foreach ( array( array( $block, array() ), array( array(), $item ) ) as list( $ofBlock, $ofItem ) )
+        {
+            $source = TransferFormatTest::withSettings( $ofBlock, $ofItem );
+            $this->assertSame( 1, expLayoutsCoreTransferDiff::plan( $source, self::elsewhere() )['totals']['changed'] );
+        }
+        // the defaults written out and another order of the keys are no change
+        $source = TransferFormatTest::withSettings( array( 'always_available' => true, 'translatable' => true, 'config' => array() ), array( 'view_type' => '' ) );
+        $this->assertSame( 0, expLayoutsCoreTransferDiff::plan( $source, self::elsewhere() )['totals']['changed'] );
+        $this->assertSame( expLayoutsCoreTransferDiff::settings( array( 'config' => array( 'a' => 1, 'b' => array( 'c' => 1, 'd' => 2 ) ) ) ),
+            expLayoutsCoreTransferDiff::settings( array( 'config' => array( 'b' => array( 'd' => 2, 'c' => 1 ), 'a' => 1 ) ) ) );
+    }
 }

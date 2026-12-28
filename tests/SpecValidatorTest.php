@@ -267,4 +267,22 @@ class SpecValidatorTest extends TestCase
         $this->assertSame( '/zones/main/blocks/1/placeholders/right/0/parameters/level', $result['errors'][0]['path'] );
         $this->assertNull( $result['spec'], 'no spec after an error' );
     }
+
+    public function testDisplaySettings(): void
+    {
+        $with = function ( $display, array $item = array() ) {
+            return self::validate( SpecCatalogFixture::spec( array( 'main' => array( 'blocks' => array(
+                array( 'type' => 'list', 'display' => $display, 'collection' => array( 'type' => 'manual', 'items' => array( array( 'node' => 42 ) + $item ) ) ) ) ) ) ) );
+        };
+        $display = array( 'config' => array( 'visibility' => array( 'visibility_status' => 'hidden' ) ), 'always_available' => false );
+        $result = $with( $display, array( 'view_type' => 'overlay' ) );
+        $this->assertTrue( $result['ok'], json_encode( $result['errors'] ) );
+        $block = $result['spec']['zones']['main']['blocks'][0];
+        $this->assertSame( $display, $block['display'] );
+        $this->assertSame( array( array( 'node' => 42, 'view_type' => 'overlay' ) ), $block['collection']['items'] );
+        $this->assertSame( array( 'invalid_type' ), self::codes( $with( 'hidden' ) ) );
+        $this->assertSame( array( 'invalid_type' ), self::codes( $with( array( 'translatable' => 'no' ) ) ) );
+        $this->assertSame( array( 'unknown_property' ), self::codes( $with( array( 'hidden' => true ) ) ) );
+        $this->assertSame( array( 'invalid_type' ), self::codes( $with( array( 'config' => array( 'a' => 1 ) ), array( 'config' => 'x' ) ) ) );
+    }
 }

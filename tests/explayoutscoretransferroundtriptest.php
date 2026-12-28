@@ -42,7 +42,7 @@ if ( !extension_loaded( 'sqlite3' ) || !class_exists( 'eZSQLite3DB' ) || !class_
 }
 
 $schemaFile = eZExtension::baseDirectory() . '/explayouts/sql/sqlite/schema.sql';
-$tables = array( 'explayouts_layout', 'explayouts_zone', 'explayouts_block', 'explayouts_block_parameter', 'explayouts_collection',
+$tables = array( 'explayouts_layout', 'explayouts_layout_version', 'explayouts_zone', 'explayouts_block', 'explayouts_block_parameter', 'explayouts_block_parameter_translation', 'explayouts_collection',
                  'explayouts_collection_item', 'explayouts_collection_query', 'explayouts_rule', 'explayouts_rule_target', 'explayouts_rule_condition' );
 
 $memory = function () use ( $schemaFile, $tables )
